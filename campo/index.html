@@ -79,7 +79,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 11</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 12</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -377,6 +377,15 @@ function infoHTML(u){
 let drag=null, mline=null;
 /* Ingresso dalle riserve (Deep Strike): dopo lo schieramento un'unità che entra in campo deve stare ad almeno 8" da ogni nemico. */
 const DS=8;
+/* Bordo: al massimo il 10% della basetta può uscire dal campo (il centro resta almeno a 0,69 raggi dal bordo).
+   Schieramento: l'unità deve stare tutta nella propria zona (12" dal proprio bordo). Lo scout si fa dopo, nel primo turno. */
+const EDGE=0.687;
+const clampEdge=(u,[x,y])=>{ const m=u.r*EDGE; return [+Math.min(W-m,Math.max(m,x)).toFixed(1),+Math.min(H-m,Math.max(m,y)).toFixed(1)]; };
+const inZone=(u,[x,y])=>u.side==='a'?y-u.r>=H-12-0.05:y+u.r<=12+0.05;
+function placeCheck(u,c,fromRes){ c=clampEdge(u,c);
+  if(S.round===0&&!inZone(u,c)) return {err:'Durante lo schieramento l’unità deve stare tutta nella sua zona (12")'};
+  if(S.round>0&&fromRes&&!dsOk(u,c)) return {err:`Troppo vicino: ${dsGap(u,c).toFixed(1)}" dai nemici, servono 8"`};
+  return {c}; }
 const enemiesOn=u=>allUnits().filter(v=>v.side!==u.side&&onBoard(v)&&aliveCount(v)>0);
 const dsGap=(u,c)=>Math.min(...enemiesOn(u).map(v=>dist(c,where(v))-v.r-u.r),99);
 const dsOk=(u,c)=>dsGap(u,c)>=DS;
@@ -390,8 +399,8 @@ svg.addEventListener('pointerdown',e=>{ const p=pt(e);
   if(measure){ mline={a:[p.x,p.y],b:[p.x,p.y]}; svg.setPointerCapture(e.pointerId); drawMeasure(); return; }
   const g=e.target.closest('.tok');
   if(!g){ const su=byId(sel); if(su&&!onBoard(su)&&p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H){ const c=[+p.x.toFixed(1),+p.y.toFixed(1)];
-      if(S.round>0&&!dsOk(su,c)){ flash(c,`Troppo vicino: ${dsGap(su,c).toFixed(1)}" dai nemici, servono 8"`); return; }
-      S.pos[su.id]=c; save(); render(); } return; }
+      const r=placeCheck(su,c,true); if(r.err){ flash(c,r.err); return; }
+      S.pos[su.id]=r.c; save(); render(); } return; }
   const u=byId(g.dataset.id), [x,y]=where(u);
   drag={u,start:[x,y],off:[p.x-x,p.y-y],moved:false,fromRes:!onBoard(u)}; svg.setPointerCapture(e.pointerId); tip.hidden=true; });
 svg.addEventListener('pointermove',e=>{ const p=pt(e);
@@ -411,8 +420,7 @@ svg.addEventListener('pointermove',e=>{ const p=pt(e);
 svg.addEventListener('pointerleave',()=>{ tip.hidden=true; cur.textContent='Cursore: –'; });
 function endDrag(){ if(mline){ mline=null; return; } if(!drag) return; const d=drag; drag=null;
   if(d.moved&&d.cur){ const [x,y]=d.cur; const inB=x>-0.5&&x<W+0.5&&y>-0.5&&y<H+0.5;
-    if(inB&&d.fromRes&&S.round>0&&!dsOk(d.u,[x,y])){ sel=d.u.id; render(); flash([x,y],`Troppo vicino: servono 8" dai nemici`); return; }
-    if(inB) S.pos[d.u.id]=[+x.toFixed(1),+y.toFixed(1)]; else delete S.pos[d.u.id]; sel=d.u.id; setTimeout(()=>{ gTop.innerHTML=''; },1400); save(); }
+    if(inB){ const r=placeCheck(d.u,[x,y],d.fromRes); if(r.err){ sel=d.u.id; render(); flash([x,y],r.err); return; } S.pos[d.u.id]=r.c; } else delete S.pos[d.u.id]; sel=d.u.id; setTimeout(()=>{ gTop.innerHTML=''; },1400); save(); }
   else { sel=sel===d.u.id?'':d.u.id; gTop.innerHTML=''; }
   render(); }
 svg.addEventListener('pointerup',endDrag); svg.addEventListener('pointercancel',endDrag);
@@ -458,7 +466,7 @@ function renderUnits(){
           <span style="display:flex;gap:6px;align-items:center"><button class="btn" data-mdec="${su.id}:${i}" style="${btn}" aria-label="Togli un modello">−</button><b style="min-width:52px;text-align:center;font-size:16px">${a}/${p.models}</b><button class="btn" data-minc="${su.id}:${i}" style="${btn}" aria-label="Rimetti un modello">+</button></span></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="tm">${a<=0?'eliminati':w?`modello ferito: ${w-d}/${w} F`:(d?`${d} ferite segnate`:'ferite: imposta F sotto')}</span>
           <span style="display:flex;gap:6px"><button class="btn" data-hit="${su.id}:${i}" style="${btn};background:#d23b32;color:#fff;border-color:#d23b32" aria-label="Segna una ferita">−1 F</button><button class="btn" data-heal="${su.id}:${i}" style="${btn}" aria-label="Togli una ferita">+1 F</button></span></div></div>`; }).join('')}
-    ${!onBoard(su)?`<p class="note" style="color:#f2c94c">${S.round>0?'In riserva: tocca un punto del campo fuori dalle zone rosse (8" da ogni nemico) per farla entrare, oppure trascinala.'+(S.round===1?' Di solito le riserve entrano dal round 2.':''):'Schieramento: tocca un punto del campo per piazzarla, oppure trascinala.'}</p>`:''}
+    ${!onBoard(su)?`<p class="note" style="color:#f2c94c">${S.round>0?'In riserva: tocca un punto del campo fuori dalle zone rosse (8" da ogni nemico) per farla entrare, oppure trascinala.'+(S.round===1?' Di solito le riserve entrano dal round 2.':''):'Schieramento: tocca un punto nella tua zona (tutta la basetta entro 12" dal tuo bordo) per piazzarla, oppure trascinala.'}</p>`:''}
     <div class="row">${onBoard(su)?'<button class="btn" id="toOut">'+(S.round>0?'In riserva / fuori campo':'Fuori campo')+'</button>':(S.round===0?'<button class="btn" id="toOut">Metti nella mia zona</button>':'')}</div>
     ${S.showLos===true?'<p class="note" style="margin-top:2px">Linee di vista (solo i muri bloccano): verde visibile oltre il 90% · arancio visibile in parte o dentro una rovina, con copertura · rosso tratteggiato nascosto (meno del 10%, solo oltre 15\").</p>':''}
     <details data-k="mis" ${op('mis',true)}><summary><b>Movimento e gittate</b></summary>
