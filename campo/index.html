@@ -152,28 +152,31 @@ const GRP=/^(unit[àa] aggregata|attached unit)\s*\d+\s*$/i;
 const UNIT=/^(.+?)\s*\((\d+)\s*(punti|points|pts|pt)\)\s*$/i;
 const SIZE=/(strike force|incursion|onslaught|combat patrol|forza d.attacco|incursione|assalto|pattuglia)/i;
 function parseList(text){
-  const out={name:'',faction:'',units:[]}; let started=false, group=null, cur=null, model=null;
+  const out={name:'',faction:'',units:[]}; let started=false, group=null, cur=null, model=null, topInd=-1;
   const head=[];
   for(const raw of text.replace(/\r/g,'').split('\n')){
     const line=raw.trim(); if(!line) continue;
     if(/^(esportato con|exported with)/i.test(line)) continue;
     if(GRP.test(line)){ started=true; group={members:[]}; out.units.push(group); cur=null; model=null; continue; }
-    const bullet=/^[•\-\*·]/.test(line), sub=/^[◦∘○]/.test(line);
+    const ind=(raw.match(/^[\s\u00a0]*/)[0]).replace(/\t/g,'    ').length;
+    const glyph=/^[•◦∘○▪▫■□●·\-–—\*>]\s*/.test(line);
+    let sub=/^[◦∘○▪▫□]/.test(line), bullet=glyph&&!sub;
+    if(cur&&glyph){ if(topInd<0&&bullet) topInd=ind; if(topInd>=0&&ind>topInd){ sub=true; bullet=false; } }
     if(!bullet&&!sub&&(SEC.test(line)||(started&&line===line.toUpperCase()&&/[A-ZÀ-Ý]{4}/.test(line)&&!/\(\d/.test(line)))){ started=true; group=null; cur=null; model=null; continue; }
     if(!started){ head.push(line); continue; }
     if(!bullet&&!sub){
       const m=line.match(UNIT); if(!m||SIZE.test(m[1])) continue;
-      cur={name:m[1].trim(),pts:+m[2],groups:[],gear:[],role:'',warlord:false,enh:''}; model=null;
+      cur={name:m[1].trim(),pts:+m[2],groups:[],gear:[],role:'',warlord:false,enh:''}; model=null; topInd=-1;
       if(group) group.members.push(cur); else out.units.push({members:[cur]});
       continue;
     }
     if(!cur) continue;
-    const t=line.replace(/^[•\-\*·◦∘○]\s*/,'');
+    const t=line.replace(/^[•◦∘○▪▫■□●·\-–—\*>]\s*/,'');
     if(bullet){
       if(/^(aggregat[ao] come|attached as)\s*:/i.test(t)){ cur.role=t.split(':').slice(1).join(':').trim(); model=null; continue; }
       if(/^(generale|warlord)$/i.test(t)){ cur.warlord=true; model=null; continue; }
       if(/^(potenziament[oi]|enhancements?)\s*:/i.test(t)){ cur.enh=t.split(':').slice(1).join(':').trim(); model=null; continue; }
-      const mm=t.match(/^(\d+)\s*x\s+(.+)$/i);
+      const mm=t.match(/^(\d+)\s*[x×]\s*(.+)$/i);
       if(mm){ model={n:+mm[1],name:mm[2].trim(),gear:[]}; cur.groups.push(model); } else { cur.gear.push(t); model=null; }
     } else if(model){ model.gear.push(t); }
   }
@@ -361,6 +364,8 @@ function renderUnits(){
         <span style="display:flex;gap:6px;align-items:center"><label class="f" style="font-size:11px">F/modello<input type="number" min="0" max="40" value="${w||''}" data-w="${su.id}:${i}" style="width:62px;height:36px"></label>
         <button class="btn" data-hit="${su.id}:${i}" style="background:#d23b32;color:#fff;border-color:#d23b32">−1</button><button class="btn" data-heal="${su.id}:${i}">+1</button></span></div>`; }).join('')}
       <p class="note">Scrivi le ferite per modello (dalla scheda): quando un modello arriva a 0 viene tolto da solo.</p></div>
+    <div style="margin-top:8px"><b>Modelli iniziali</b>${su.parts.map((p,i)=>`<div class="row" style="justify-content:space-between"><span style="font-size:13.5px">${esc(p.name)}</span><input type="number" min="1" max="60" value="${p.models}" data-mc="${su.id}:${i}" style="width:70px" aria-label="Modelli iniziali di ${esc(p.name)}"></div>`).join('')}
+      <p class="note">Se l’import ha contato male i modelli di un’unità, correggili qui.</p></div>
     <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate armi (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
     <div class="row"><button class="btn" id="szM" aria-label="Segnalino più piccolo">− segnalino</button><button class="btn" id="szP" aria-label="Segnalino più grande">+ segnalino</button><button class="btn" id="toOut">Fuori campo</button></div>
     <p class="note">Anelli misurati dal bordo della basetta. ${onBoard(su)?'Posizione '+where(su).join(', '):'Fuori campo'}.</p>`
@@ -398,6 +403,8 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{ const t=e.target;
   if(t.dataset&&t.dataset.al){ const [id,i]=t.dataset.al.split(':'), u=byId(id); if(!u) return; const n=u.parts[i].models; S.alive[id]=S.alive[id]||u.parts.map(p=>p.models); S.alive[id][i]=Math.max(0,Math.min(n,+t.value||0)); save(); render(false); }
+  if(t.dataset&&t.dataset.mc){ const [id,i]=t.dataset.mc.split(':'), u=byId(id); if(!u) return; const old=u.parts[i].models, n=Math.max(1,Math.min(60,+t.value||1));
+    u.parts[i].models=n; S.alive[id]=(S.alive[id]||u.parts.map(p=>p.models)).slice(); const al=S.alive[id][i]; S.alive[id][i]=al>=old?n:Math.min(al,n); u.r=radius(u); save(); render(); return; }
   if(t.dataset&&t.dataset.w){ const [id,i]=t.dataset.w.split(':'), u=byId(id); if(!u) return; S.wmax[id]=(S.wmax[id]||u.parts.map(()=>0)).slice(); S.wmax[id][i]=Math.max(0,+t.value||0); save(); render(false); }
   if(t.id&&t.id.startsWith('nm-')){ const s=t.id.slice(3); S.armies[s].name=t.value.trim()||S.armies[s].name; save(); render(); }
   if(t.id==='rgMv'||t.id==='rgRg'){ const su=byId(sel); if(!su) return; S.rings[su.id]=Object.assign({},S.rings[su.id],{mv:$('rgMv').value,rg:$('rgRg').value}); save(); drawTokens(); }
