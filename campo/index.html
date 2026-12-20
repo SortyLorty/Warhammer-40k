@@ -79,7 +79,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 12</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 13</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -187,11 +187,12 @@ const inBox=([px,py],[x,y,w,h])=>px>x&&px<x+w&&py>y&&py<y+h;
 function rayClear(p,q,walls){ for(const [a,b,c,d] of walls) if(segX(p,q,[a,b],[c,d])) return false; return true; }
 function discPts(c,r,rings){ const pts=[c]; for(let k=1;k<=rings;k++){ const rr=r*k/rings*0.97, n=6*k; for(let j=0;j<n;j++){ const t=2*Math.PI*j/n; pts.push([c[0]+rr*Math.cos(t),c[1]+rr*Math.sin(t)]); } } return pts; }
 function los(u,v){ const p=where(u), q=where(v), walls=curRuins().flatMap(wallsOf);
-  const from=discPts(p,u.r,1), to=discPts(q,v.r,3);
-  const seen=to.filter(t=>from.some(f=>rayClear(f,t,walls))).length, pct=seen/to.length;
+  const from=discPts(p,u.r,2), to=discPts(q,v.r,3);
+  // per ogni punto della basetta di chi tira: quanta parte del bersaglio vede. Conta il punto migliore (come un modello che si sporge).
+  const per=from.map(f=>to.filter(t=>rayClear(f,t,walls)).length/to.length), pct=Math.max(...per), part=per.filter(x=>x>=0.1).length/per.length;
   const inRuin=curRuins().some(b=>inBox(q,b));
   const dist=Math.max(0,Math.hypot(q[0]-p[0],q[1]-p[1])-u.r-v.r), near=dist<=15&&pct<0.1;   // entro 15" non si è mai nascosti
-  return {see:pct>=0.1||near, near, pct, full:pct>=0.9, cover:(pct>=0.1||near)&&(pct<0.9||inRuin), inRuin, dist}; }
+  return {see:pct>=0.1||near, near, pct, part, full:pct>=0.9, cover:(pct>=0.1||near)&&(pct<0.9||inRuin), inRuin, dist}; }
 
 /* ================= PARSER LISTA APP GW ================= */
 const GEAR=/(pistol|fucil|lasgun|laspistol|rifle|carabin|carbine|bolt|bolter|spada|sword|lama|blade|ascia|axe|maglio|hammer|martell|mazza|mace|maul|artigl|claw|pugn|fist|guant|gauntlet|arma|weapon|lancia|lance|cannon|cannone|launcher|lanciagranat|lanciamissil|lanciarazzi|granat|grenade|motosega|chain|fiamm|flamer|melta|plasma|laser|autocannon|mitragliat|stubber|shotgun|fucile|scudo|shield|baionett|bayonet|vox|stendard|standard|banner|vessill|icona|icon|medi|kit|picca|spike|frusta|whip|sciabol|sabre|saber|coltello|knife|daga|dagger|bastone|staff|stave|tenaglia|pincer|mortaio|mortar|obice|howitzer|missil|missile|torpedo|blaster|demolition|demolizion|carica|charge|cingol|track|zoccol|hoof|morso|bite|denti|teeth|armi|ranged|melee|mischia|close combat|combattimento)/i;
@@ -352,7 +353,7 @@ function drawTokens(){
       const col=!r.see?'#e5534b':(r.cover?'#f2a93b':'#5fd38a');
       el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:col,'stroke-width':.12,'stroke-dasharray':r.see?'none':'.25 .35',opacity:.9},gOver);
       const t=el('text',{x:(x+q[0])/2,y:(y+q[1])/2-.25,'text-anchor':'middle','font-size':.8,fill:col,'font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver);
-      t.textContent=Math.round(r.dist*10)/10+'" '+(!r.see?'nascosto':(r.near?'entro 15": visibile · copertura':r.full&&!r.inRuin?'visibile':Math.round(r.pct*100)+'% visibile · copertura')); });
+      t.textContent=Math.round(r.dist*10)/10+'" '+(!r.see?'nascosto':(r.near?'entro 15": visibile · copertura':(r.full&&!r.inRuin?'visibile':Math.round(r.pct*100)+'% visibile · copertura')+(r.part<0.95?' (solo da '+Math.round(r.part*100)+'% della basetta)':''))); });
   }
   allUnits().forEach(u=>{ const [x,y]=where(u), c=COL[u.side], dead=aliveCount(u)===0;
     const g=el('g',{class:'tok','data-id':u.id,transform:`translate(${x} ${y})`,opacity:dead?.3:1},gTok);
