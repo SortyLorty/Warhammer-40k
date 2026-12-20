@@ -79,9 +79,10 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 7</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 8</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
+  <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
   <button class="hb" id="mMeasure" aria-pressed="false">Righello</button>
   <button class="hb" id="mLos" aria-pressed="false">Linee di vista</button>
   <a href="../">Codex Rapido</a>
@@ -253,11 +254,21 @@ function keysOf(st){ const o={}; SIDES.forEach(sd=>o['army:'+sd]=JSON.stringify(
   ['round','turn','dice','terrain'].forEach(k=>o[k]=JSON.stringify(st[k]));
   for(const t of ['pos','alive','rings','dmg','wmax']) for(const id in (st[t]||{})) o[t+':'+id]=JSON.stringify(st[t][id]);
   return o; }
-function stamp(){ const cur=keysOf(S), now=Date.now(); S.meta=S.meta||{};
-  const bump=k=>{ S.meta[k]=Math.max(now,(S.meta[k]||0)+1); };
+/* Annulla: per ogni modifica fatta qui si ricorda il valore precedente delle parti cambiate (i dadi no). */
+const HIST=[]; let undoing=false;
+function stamp(){ const cur=keysOf(S), now=Date.now(); S.meta=S.meta||{}; const prev={};
+  const bump=k=>{ S.meta[k]=Math.max(now,(S.meta[k]||0)+1); if(k!=='dice') prev[k]=SNAP[k]; };
   for(const k in cur) if(cur[k]!==SNAP[k]) bump(k);
   for(const k in SNAP) if(!(k in cur)) bump(k);
-  SNAP=cur; }
+  if(!undoing&&Object.keys(prev).length){ HIST.push(prev); if(HIST.length>60) HIST.shift(); }
+  SNAP=cur; if(typeof updUndo==='function') updUndo(); }
+function setKey(k,js){ const i=k.indexOf(':'), type=i<0?k:k.slice(0,i), id=i<0?'':k.slice(i+1), v=js===undefined?undefined:JSON.parse(js);
+  if(type==='army') S.armies[id]=v||{name:id==='a'?'Giocatore 1':'Giocatore 2',units:[]};
+  else if(i>=0){ S[type]=S[type]||{}; if(v===undefined) delete S[type][id]; else S[type][id]=v; }
+  else S[type]=v===undefined?null:v; }
+function undo(){ const prev=HIST.pop(); if(!prev) return; for(const k in prev) setKey(k,prev[k]);
+  undoing=true; save(); undoing=false; if(sel&&!byId(sel)) sel=''; render(); renderImport(); updUndo(); }
+function updUndo(){ const b=document.getElementById('mUndo'); if(b){ b.disabled=!HIST.length; b.style.opacity=HIST.length?1:.45; } }
 function merge(R){ if(!R||!R.meta) return 0; S.meta=S.meta||{}; let n=0;
   for(const k in R.meta){ if((S.meta[k]||0)>=R.meta[k]) continue; S.meta[k]=R.meta[k]; n++;
     const i=k.indexOf(':'), type=i<0?k:k.slice(0,i), id=i<0?'':k.slice(i+1);
@@ -452,6 +463,8 @@ $('rMinus').onclick=()=>{ S.round=Math.max(1,S.round-1); save(); render(false); 
 $('rPlus').onclick=()=>{ S.round=Math.min(5,S.round+1); save(); render(false); };
 $('tA').onclick=()=>{ S.turn='a'; save(); render(false); };
 $('tB').onclick=()=>{ S.turn='b'; save(); render(false); };
+$('mUndo').onclick=undo; updUndo();
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.target.closest('input,textarea')){ e.preventDefault(); undo(); } });
 $('mLos').onclick=()=>{ S.showLos=S.showLos!==true; try{ localStorage.setItem('campo40k-generico',JSON.stringify(S)); }catch(_){} render(false); };
 $('mMeasure').onclick=()=>{ measure=!measure; if(!measure) gTop.innerHTML=''; renderUnits(); };
 
