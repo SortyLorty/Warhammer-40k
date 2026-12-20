@@ -79,10 +79,11 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 6</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 7</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mMeasure" aria-pressed="false">Righello</button>
+  <button class="hb" id="mLos" aria-pressed="false">Linee di vista</button>
   <a href="../">Codex Rapido</a>
 </header>
 <main>
@@ -241,7 +242,7 @@ function parseList(text){
 }
 
 /* ================= STATO ================= */
-const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},dmg:{},wmax:{},round:1,turn:'a',dice:{n:6,x:3,v:[]},terrain:null,showLos:true});
+const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},dmg:{},wmax:{},round:1,turn:'a',dice:{n:6,x:3,v:[]},terrain:null,showLos:false});
 let S=fresh(), sel='', measure=false;
 function loadInto(d){ if(!d||typeof d!=='object') return; const f=fresh(); S=Object.assign(f,d); S.armies=Object.assign(f.armies,d.armies||{}); S.pos=Object.assign({},d.pos||{}); S.alive=Object.assign({},d.alive||{}); S.rings=Object.assign({},d.rings||{}); S.dmg=Object.assign({},d.dmg||{}); S.wmax=Object.assign({},d.wmax||{}); }
 try{ loadInto(JSON.parse(localStorage.getItem('campo40k-generico')||'null')); }catch(_){}
@@ -333,7 +334,7 @@ function drawTokens(){
     const cols=['#f2c94c','#7fd3ff','#ff8f6b','#e0a0ff'];
     String(rg.rg||'').split(/[,; ]+/).map(Number).filter(v=>v>0).sort((a,b)=>b-a).forEach((g,i)=>ring(g,cols[i%4],'gittata '+g+'"',null,i===0?'#f2c94c10':null));
     if(+rg.mv>0) ring(+rg.mv,'#9be59b','movimento '+rg.mv+'"','.5 .35');
-    if(S.showLos!==false) allUnits().filter(v=>v.side!==su.side&&onBoard(v)&&aliveCount(v)>0).forEach(v=>{ const r=los(su,v), q=where(v);
+    if(S.showLos===true) allUnits().filter(v=>v.side!==su.side&&onBoard(v)&&aliveCount(v)>0).forEach(v=>{ const r=los(su,v), q=where(v);
       const col=!r.see?'#e5534b':(r.cover?'#f2a93b':'#5fd38a');
       el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:col,'stroke-width':.12,'stroke-dasharray':r.see?(r.full?'none':'.6 .3'):'.25 .35',opacity:.9},gOver);
       const t=el('text',{x:(x+q[0])/2,y:(y+q[1])/2-.25,'text-anchor':'middle','font-size':.8,fill:col,'font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver);
@@ -410,7 +411,7 @@ function renderUnits(){
   const sA=S.armies.b.units.reduce((a,u)=>a+partScore(u),0), sB=S.armies.a.units.reduce((a,u)=>a+partScore(u),0);
   $('sA').textContent=Math.round(sA); $('sB').textContent=Math.round(sB); $('sAn').textContent=S.armies.a.name; $('sBn').textContent=S.armies.b.name;
   $('rLab').textContent='Round '+S.round; $('tA').textContent='Turno '+S.armies.a.name; $('tB').textContent='Turno '+S.armies.b.name;
-  $('tA').setAttribute('aria-pressed',S.turn==='a'); $('tB').setAttribute('aria-pressed',S.turn==='b'); $('mMeasure').setAttribute('aria-pressed',measure);
+  $('tA').setAttribute('aria-pressed',S.turn==='a'); $('tB').setAttribute('aria-pressed',S.turn==='b'); $('mMeasure').setAttribute('aria-pressed',measure); $('mLos').setAttribute('aria-pressed',S.showLos===true);
   const su=byId(sel), rg=su?(S.rings[su.id]||{}):{};
   const box=$('selBox'), wasOpen={}; box.querySelectorAll('details[data-k]').forEach(d=>wasOpen[d.dataset.k]=d.open);
   const op=(k,def)=>(k in wasOpen?wasOpen[k]:def)?'open':'';
@@ -425,8 +426,8 @@ function renderUnits(){
           <span style="display:flex;gap:6px;align-items:center"><button class="btn" data-mdec="${su.id}:${i}" style="${btn}" aria-label="Togli un modello">−</button><b style="min-width:52px;text-align:center;font-size:16px">${a}/${p.models}</b><button class="btn" data-minc="${su.id}:${i}" style="${btn}" aria-label="Rimetti un modello">+</button></span></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="tm">${a<=0?'eliminati':w?`modello ferito: ${w-d}/${w} F`:(d?`${d} ferite segnate`:'ferite: imposta F sotto')}</span>
           <span style="display:flex;gap:6px"><button class="btn" data-hit="${su.id}:${i}" style="${btn};background:#d23b32;color:#fff;border-color:#d23b32" aria-label="Segna una ferita">−1 F</button><button class="btn" data-heal="${su.id}:${i}" style="${btn}" aria-label="Togli una ferita">+1 F</button></span></div></div>`; }).join('')}
-    <div class="row"><button class="btn" id="toOut">${onBoard(su)?'Fuori campo':'In campo'}</button><label class="row" style="gap:6px;font-size:13.5px;margin:0"><input type="checkbox" id="losT" ${S.showLos!==false?'checked':''}> Linee di vista</label></div>
-    <p class="note" style="margin-top:2px">Verde visibile · arancio in copertura · rosso tratteggiato nascosto.</p>
+    <div class="row"><button class="btn" id="toOut">${onBoard(su)?'Fuori campo':'In campo'}</button></div>
+    ${S.showLos===true?'<p class="note" style="margin-top:2px">Linee di vista: verde visibile · arancio in copertura · rosso tratteggiato nascosto.</p>':''}
     <details data-k="mis" ${op('mis',true)}><summary><b>Movimento e gittate</b></summary>
       <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
       <p class="note">Anelli misurati dal bordo della basetta.</p></details>
@@ -451,6 +452,7 @@ $('rMinus').onclick=()=>{ S.round=Math.max(1,S.round-1); save(); render(false); 
 $('rPlus').onclick=()=>{ S.round=Math.min(5,S.round+1); save(); render(false); };
 $('tA').onclick=()=>{ S.turn='a'; save(); render(false); };
 $('tB').onclick=()=>{ S.turn='b'; save(); render(false); };
+$('mLos').onclick=()=>{ S.showLos=S.showLos!==true; try{ localStorage.setItem('campo40k-generico',JSON.stringify(S)); }catch(_){} render(false); };
 $('mMeasure').onclick=()=>{ measure=!measure; if(!measure) gTop.innerHTML=''; renderUnits(); };
 
 document.addEventListener('click',e=>{
