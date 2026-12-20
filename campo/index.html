@@ -83,7 +83,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 17</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 18</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -593,7 +593,7 @@ const pub=o=>{ if(NET.client&&NET.client.connected) try{ NET.client.publish(topi
 function shareable(){ return JSON.parse(JSON.stringify(S)); }
 function netSend(){ pub({t:'state',s:shareable()}); }
 function peersOn(){ const now=Date.now(); for(const k in NET.peers) if(now-NET.peers[k]>45000) delete NET.peers[k]; return Object.keys(NET.peers).length; }
-function remember(){ try{ sessionStorage.setItem('campo40k-stanza',JSON.stringify(NET.room?{room:NET.room,role:NET.role}:null)); }catch(_){} }
+function remember(){ try{ localStorage.setItem('campo40k-stanza',JSON.stringify(NET.room?{room:NET.room,role:NET.role}:null)); }catch(_){} }
 function status(){ if(!NET.client||!NET.client.connected) return; const n=peersOn(); NET.state=n?'on':'wait';
   NET.msg=n?'Collegato: vedete gli stessi dati':'Stanza aperta, in attesa dell’altro giocatore'; renderNet(); }
 function connect(room,role){
@@ -648,7 +648,7 @@ async function checkVer(){ try{ const r=await fetch(location.pathname+'?v='+Date
     b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:50;box-shadow:0 8px 24px #000a;height:52px;font-size:16px';
     b.textContent='Nuova versione '+m[1]+' disponibile · tocca per aggiornare'; b.onclick=()=>location.reload(); document.body.appendChild(b); } }catch(_){} }
 setTimeout(checkVer,4000); setInterval(checkVer,90000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkVer(); });
-const qs=new URLSearchParams(location.search).get('stanza'); let last=null; try{ last=JSON.parse(sessionStorage.getItem('campo40k-stanza')||'null'); }catch(_){}
+const qs=new URLSearchParams(location.search).get('stanza'); let last=null; try{ last=JSON.parse(localStorage.getItem('campo40k-stanza')||'null'); }catch(_){}
 if(qs) join(qs); else if(last&&last.room) connect(last.room,last.role);
 }
 </script>
