@@ -79,7 +79,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 3</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 4</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mMeasure" aria-pressed="false">Righello</button>
@@ -147,6 +147,7 @@ const RH=[[6,14,7,5],[18,5,5,8],[13,26,6,4],[24,16,5,5],[2,31,5,4]];
 const RUINS=RH.concat(RH.map(([x,y,w,h])=>[W-x-w,H-y-h,w,h]));
 
 /* ================= PARSER LISTA APP GW ================= */
+const GEAR=/(pistol|fucil|lasgun|laspistol|rifle|carabin|carbine|bolt|bolter|spada|sword|lama|blade|ascia|axe|maglio|hammer|martell|mazza|mace|maul|artigl|claw|pugn|fist|guant|gauntlet|arma|weapon|lancia|lance|cannon|cannone|launcher|lanciagranat|lanciamissil|lanciarazzi|granat|grenade|motosega|chain|fiamm|flamer|melta|plasma|laser|autocannon|mitragliat|stubber|shotgun|fucile|scudo|shield|baionett|bayonet|vox|stendard|standard|banner|vessill|icona|icon|medi|kit|picca|spike|frusta|whip|sciabol|sabre|saber|coltello|knife|daga|dagger|bastone|staff|stave|tenaglia|pincer|mortaio|mortar|obice|howitzer|missil|missile|torpedo|blaster|demolition|demolizion|carica|charge|cingol|track|zoccol|hoof|morso|bite|denti|teeth|armi|ranged|melee|mischia|close combat|combattimento)/i;
 const SEC=/^(unit[àa] aggregate|attached units|personaggi|characters|eroi epici|epic heroes?|linea di battaglia|battleline|altre schede tecniche|other datasheets|trasporti appositi|dedicated transports|unit[àa] alleate|allied units|fortificazioni|fortifications)\s*$/i;
 const GRP=/^(unit[àa] aggregata|attached unit)\s*\d+\s*$/i;
 const UNIT=/^(.+?)\s*\((\d+)\s*(punti|points|pts|pt)\)\s*$/i;
@@ -185,8 +186,12 @@ function parseList(text){
   out.units=out.units.filter(g=>g.members&&g.members.length);
   out.units.forEach(g=>g.members.forEach(u=>{
     const mg=u.groups.filter(x=>x.gear.length);
-    u.models=mg.length?mg.reduce((a,x)=>a+x.n,0):1;
-    u.groups.filter(x=>!x.gear.length).forEach(x=>u.gear.push(x.n+'x '+x.name));
+    if(mg.length){ u.models=mg.reduce((a,x)=>a+x.n,0); u.groups.filter(x=>!x.gear.length).forEach(x=>u.gear.push(x.n+'x '+x.name)); }
+    else { // elenco piatto (modelli e armi allo stesso livello): riconosco le armi/equipaggiamento dal nome
+      const flat=u.groups.slice(); u.groups=[]; let last=null;
+      flat.forEach(x=>{ if(GEAR.test(x.name)){ if(last) last.gear.push(x.n+'x '+x.name); else u.gear.push(x.n+'x '+x.name); } else { last={n:x.n,name:x.name,gear:[]}; u.groups.push(last); } });
+      const ms=u.groups.reduce((a,x)=>a+x.n,0);
+      if(u.groups.length&&ms>1){ u.models=ms; } else { u.models=1; u.groups.forEach(x=>u.gear.push(x.n+'x '+x.name)); u.groups=[]; } }
     u.groups=mg;
   }));
   return out;
