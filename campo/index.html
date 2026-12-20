@@ -35,6 +35,10 @@ svg#b{width:100%;height:auto;display:block;touch-action:none;user-select:none;-w
 #tip{position:absolute;z-index:5;max-width:360px;background:#15161add;backdrop-filter:blur(4px);color:#eee9df;border:1px solid #c99a2299;border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.35;pointer-events:none;box-shadow:0 6px 18px #0008}
 #tip b{font-family:"Barlow Condensed",sans-serif;font-size:16px}
 .tm{color:var(--muted)} #tip .tm{color:#b9bbc4}
+#pop{position:absolute;z-index:6;width:min(340px,92%);background:#17181ced;backdrop-filter:blur(6px);color:#eee9df;border:1px solid #f2c94c99;border-radius:12px;padding:10px 12px;box-shadow:0 10px 28px #000a}
+#pop .x{position:absolute;top:4px;right:6px;background:none;border:0;color:#eee9df;font-size:22px;width:40px;height:40px;cursor:pointer}
+.roll{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:5px 0;border-top:1px solid #ffffff12;font-size:13px}
+.roll .d{width:24px;height:24px;font-size:13px}
 .info ul{margin:3px 0;padding-left:16px}.info li{margin:1px 0}
 .under{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin-top:4px}
 @media(max-width:700px){.under{grid-template-columns:minmax(0,1fr)}}
@@ -79,7 +83,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 13</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 14</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -90,6 +94,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 <main>
  <section class="boardwrap">
   <div id="tip" role="tooltip" hidden></div>
+  <div id="pop" role="dialog" aria-label="Gestione unità" hidden></div>
   <svg id="b" viewBox="-15 -1.5 90 47" aria-label="Campo di battaglia 60 per 44 pollici"></svg>
   <div class="hint"><span id="cur" style="color:#f2c94c;font-weight:600;min-width:150px">Cursore: –</span><span><b>Trascina</b> un segnalino per schierarlo o muoverlo.</span><span><b>Passa sopra</b> per i dettagli, <b>tocca</b> per selezionare e vedere gli anelli.</span><span>Colonne laterali: unità fuori campo / in riserva.</span></div>
   <div class="under">
@@ -110,6 +115,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
     </div>
     <div class="row"><button class="btn p" id="dRoll">Tira</button><button class="btn" id="dRe">Ritira falliti</button><button class="btn" id="d2">2D6</button></div>
     <div id="dOut"></div>
+    <div id="dHist" style="margin-top:10px"></div>
    </div>
   </div>
  </section>
@@ -246,7 +252,7 @@ function parseList(text){
 }
 
 /* ================= STATO ================= */
-const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},dmg:{},wmax:{},round:0,turn:'a',dice:{n:6,x:3,v:[]},terrain:null,showLos:false});
+const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},dmg:{},wmax:{},round:0,turn:'a',dice:{n:6,x:3,v:[]},terrain:null,showLos:false,rolls:[]});
 let S=fresh(), sel='', measure=false;
 function loadInto(d){ if(!d||typeof d!=='object') return; const f=fresh(); S=Object.assign(f,d); S.armies=Object.assign(f.armies,d.armies||{}); S.pos=Object.assign({},d.pos||{}); S.alive=Object.assign({},d.alive||{}); S.rings=Object.assign({},d.rings||{}); S.dmg=Object.assign({},d.dmg||{}); S.wmax=Object.assign({},d.wmax||{}); }
 try{ loadInto(JSON.parse(localStorage.getItem('campo40k-generico')||'null')); }catch(_){}
@@ -254,13 +260,13 @@ try{ loadInto(JSON.parse(localStorage.getItem('campo40k-generico')||'null')); }c
    ha un'ora di modifica in S.meta. Ricevendo dati si UNISCONO: per ogni parte vince la modifica più recente. */
 let applying=false, sendT, SNAP={};
 function keysOf(st){ const o={}; SIDES.forEach(sd=>o['army:'+sd]=JSON.stringify(st.armies[sd]));
-  ['round','turn','dice','terrain'].forEach(k=>o[k]=JSON.stringify(st[k]));
+  ['round','turn','dice','terrain','rolls'].forEach(k=>o[k]=JSON.stringify(st[k]));
   for(const t of ['pos','alive','rings','dmg','wmax']) for(const id in (st[t]||{})) o[t+':'+id]=JSON.stringify(st[t][id]);
   return o; }
 /* Annulla: per ogni modifica fatta qui si ricorda il valore precedente delle parti cambiate (i dadi no). */
 const HIST=[]; let undoing=false;
 function stamp(){ const cur=keysOf(S), now=Date.now(); S.meta=S.meta||{}; const prev={};
-  const bump=k=>{ S.meta[k]=Math.max(now,(S.meta[k]||0)+1); if(k!=='dice') prev[k]=SNAP[k]; };
+  const bump=k=>{ S.meta[k]=Math.max(now,(S.meta[k]||0)+1); if(k!=='dice'&&k!=='rolls') prev[k]=SNAP[k]; };
   for(const k in cur) if(cur[k]!==SNAP[k]) bump(k);
   for(const k in SNAP) if(!(k in cur)) bump(k);
   if(!undoing&&Object.keys(prev).length){ HIST.push(prev); if(HIST.length>60) HIST.shift(); }
@@ -422,7 +428,7 @@ svg.addEventListener('pointerleave',()=>{ tip.hidden=true; cur.textContent='Curs
 function endDrag(){ if(mline){ mline=null; return; } if(!drag) return; const d=drag; drag=null;
   if(d.moved&&d.cur){ const [x,y]=d.cur; const inB=x>-0.5&&x<W+0.5&&y>-0.5&&y<H+0.5;
     if(inB){ const r=placeCheck(d.u,[x,y],d.fromRes); if(r.err){ sel=d.u.id; render(); flash([x,y],r.err); return; } S.pos[d.u.id]=r.c; } else delete S.pos[d.u.id]; sel=d.u.id; setTimeout(()=>{ gTop.innerHTML=''; },1400); save(); }
-  else { sel=sel===d.u.id?'':d.u.id; gTop.innerHTML=''; }
+  else { const same=sel===d.u.id&&popFor===d.u.id; sel=same?'':d.u.id; popFor=same?'':(onBoard(d.u)?d.u.id:''); gTop.innerHTML=''; }
   render(); }
 svg.addEventListener('pointerup',endDrag); svg.addEventListener('pointercancel',endDrag);
 function flash(c,msg){ gTop.innerHTML=''; el('circle',{cx:c[0],cy:c[1],r:.5,fill:'#e5534b'},gTop);
@@ -461,12 +467,7 @@ function renderUnits(){
   const btn='min-width:44px;height:44px;padding:0 10px;font-size:18px';
   box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:17px">${esc(su.parts.map(p=>p.name).join(' + '))}</b><span class="tm">${al}/${tot} mod. · ${pts} pt</span></div>
     <p class="tm" style="margin:2px 0 8px">${esc(S.armies[su.side].name)} · ${onBoard(su)?'in campo ('+where(su).join(', ')+')':'fuori campo'}</p>
-    ${su.parts.map((p,i)=>{ const w=wOf(su,i), d=dmgOf(su,i), a=(S.alive[su.id]||[])[i]??p.models;
-      return `<div style="border-top:1px solid #ffffff14;padding:8px 0">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:14px;font-weight:600">${esc(p.name)}</span>
-          <span style="display:flex;gap:6px;align-items:center"><button class="btn" data-mdec="${su.id}:${i}" style="${btn}" aria-label="Togli un modello">−</button><b style="min-width:52px;text-align:center;font-size:16px">${a}/${p.models}</b><button class="btn" data-minc="${su.id}:${i}" style="${btn}" aria-label="Rimetti un modello">+</button></span></div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="tm">${a<=0?'eliminati':w?`modello ferito: ${w-d}/${w} F`:(d?`${d} ferite segnate`:'ferite: imposta F sotto')}</span>
-          <span style="display:flex;gap:6px"><button class="btn" data-hit="${su.id}:${i}" style="${btn};background:#d23b32;color:#fff;border-color:#d23b32" aria-label="Segna una ferita">−1 F</button><button class="btn" data-heal="${su.id}:${i}" style="${btn}" aria-label="Togli una ferita">+1 F</button></span></div></div>`; }).join('')}
+    ${unitRows(su)}
     ${!onBoard(su)?`<p class="note" style="color:#f2c94c">${S.round>0?'In riserva: tocca un punto del campo fuori dalle zone rosse (8" da ogni nemico) per farla entrare, oppure trascinala.'+(S.round===1?' Di solito le riserve entrano dal round 2.':''):'Schieramento: tocca un punto nella tua zona (tutta la basetta entro 12" dal tuo bordo) per piazzarla, oppure trascinala.'}</p>`:''}
     <div class="row">${onBoard(su)?'<button class="btn" id="toOut">'+(S.round>0?'In riserva / fuori campo':'Fuori campo')+'</button>':(S.round===0?'<button class="btn" id="toOut">Metti nella mia zona</button>':'')}</div>
     ${S.showLos===true?'<p class="note" style="margin-top:2px">Linee di vista (solo i muri bloccano): verde visibile oltre il 90% · arancio visibile in parte o dentro una rovina, con copertura · rosso tratteggiato nascosto (meno del 10%, solo oltre 15\").</p>':''}
@@ -480,16 +481,42 @@ function renderUnits(){
       <div class="row"><button class="btn" id="szM">− segnalino</button><button class="btn" id="szP">+ segnalino</button></div></details>
     <details data-k="sch" ${op('sch',false)}><summary><b>Scheda</b> <span class="tm">armi, ruoli, potenziamenti</span></summary>${infoHTML(su)}</details>`;
 }
+/* Riquadro sul campo: toccando un'unità compare sotto di lei, con le cose che si usano di più (modelli, ferite). */
+let popFor='';
+function unitRows(su){ const btn='min-width:44px;height:44px;padding:0 10px;font-size:18px';
+  return su.parts.map((p,i)=>{ const w=wOf(su,i), d=dmgOf(su,i), a=(S.alive[su.id]||[])[i]??p.models;
+    return `<div style="border-top:1px solid #ffffff14;padding:8px 0">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:14px;font-weight:600">${esc(p.name)}</span>
+        <span style="display:flex;gap:6px;align-items:center"><button class="btn" data-mdec="${su.id}:${i}" style="${btn}" aria-label="Togli un modello">−</button><b style="min-width:52px;text-align:center;font-size:16px">${a}/${p.models}</b><button class="btn" data-minc="${su.id}:${i}" style="${btn}" aria-label="Rimetti un modello">+</button></span></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="tm">${a<=0?'eliminati':w?`modello ferito: ${w-d}/${w} F`:(d?`${d} ferite segnate`:'<label class="f" style="font-size:11px">F per modello<input type="number" min="0" max="40" value="" data-w="'+su.id+':'+i+'" style="width:60px;height:36px"></label>')}</span>
+        <span style="display:flex;gap:6px"><button class="btn" data-hit="${su.id}:${i}" style="${btn};background:#d23b32;color:#fff;border-color:#d23b32" aria-label="Segna una ferita">−1 F</button><button class="btn" data-heal="${su.id}:${i}" style="${btn}" aria-label="Togli una ferita">+1 F</button></span></div></div>`; }).join(''); }
+function renderPop(){ const pop=$('pop'), su=byId(popFor);
+  if(!su||!onBoard(su)||drag){ pop.hidden=true; return; }
+  const tot=su.parts.reduce((a,p)=>a+p.models,0);
+  pop.innerHTML=`<button class="x" id="popX" aria-label="Chiudi">×</button><b style="font-size:16px;padding-right:36px;display:block">${esc(su.parts.map(p=>p.name).join(' + '))}</b>
+    <span class="tm">${aliveCount(su)}/${tot} modelli · ${esc(S.armies[su.side].name)}</span>${unitRows(su)}
+    <div class="row" style="margin-top:4px"><button class="btn" id="popMore">Altro (gittate, scheda)</button></div>`;
+  pop.hidden=false;
+  const [x,y]=where(su), m=svg.getScreenCTM(), wr=wrap.getBoundingClientRect(); if(!m) return;
+  const sp=svg.createSVGPoint(); sp.x=x; sp.y=y+su.r; const a=sp.matrixTransform(m); sp.y=y-su.r; const b=sp.matrixTransform(m);
+  const pw=pop.offsetWidth, ph=pop.offsetHeight; let left=a.x-wr.left-pw/2, top=a.y-wr.top+8;
+  if(top+ph>wr.height) top=Math.max(4,b.y-wr.top-ph-8);
+  left=Math.max(4,Math.min(wr.width-pw-4,left)); pop.style.left=left+'px'; pop.style.top=top+'px'; }
 function renderDice(){ const d=S.dice||{}, v=d.v||[]; $('dN').value=d.n||6; $('dX').value=d.x||3;
-  $('dOut').innerHTML=v.length?`<div class="dres">${v.map(x=>`<span class="d ${x===6?'c':x>=d.x?'ok':'ko'}">${x}</span>`).join('')}</div><div class="dsum">${d.two?'Totale '+v.reduce((a,b)=>a+b,0):v.filter(x=>x>=d.x).length+' successi · '+v.filter(x=>x===6).length+' critici'}</div>${d.by?`<p class="note">Tirati da ${esc(d.by)}</p>`:''}`:''; }
-function render(full){ STAGE=stagePos(); if(full!==false) drawStatic(); drawTokens(); renderUnits(); renderDice(); }
+  $('dOut').innerHTML=v.length?`<div class="dres">${v.map(x=>`<span class="d ${x===6?'c':x>=d.x?'ok':'ko'}">${x}</span>`).join('')}</div><div class="dsum">${d.two?'Totale '+v.reduce((a,b)=>a+b,0):v.filter(x=>x>=d.x).length+' successi · '+v.filter(x=>x===6).length+' critici'}</div>${d.by?`<p class="note">Tirati da ${esc(d.by)}</p>`:''}`:'';
+  const R=(S.rolls||[]).slice().reverse(), one=r=>`<div class="roll"><span class="tm" style="min-width:92px">${esc(r.t)} · ${r.r?'R'+r.r:'Sch.'}${r.u?' · '+esc(r.u):''}</span><span>${esc(r.k)}${r.two?'':' '+r.n+'D6 a '+r.x+'+'}</span>
+    ${r.v.length<=12?r.v.map(x=>`<span class="d ${x===6?'c':(r.two||x>=r.x)?'ok':'ko'}">${x}</span>`).join(''):''}<b>${r.two?'= '+r.v.reduce((a,b)=>a+b,0):r.v.filter(x=>x>=r.x).length+' succ.'}</b>${r.by?`<span class="tm">${esc(r.by)}</span>`:''}</div>`;
+  $('dHist').innerHTML=R.length?`<b style="font-size:14px">Ultimi tiri</b>${R.slice(0,3).map(one).join('')}${R.length>3?`<details${dHistOpen?' open':''} id="dHistAll"><summary>Storico completo (${R.length})</summary>${R.slice(3).map(one).join('')}</details>`:''}`:''; }
+let dHistOpen=false; document.addEventListener('toggle',e=>{ if(e.target.id==='dHistAll') dHistOpen=e.target.open; },true);
+function render(full){ STAGE=stagePos(); if(full!==false) drawStatic(); drawTokens(); renderUnits(); renderDice(); renderPop(); }
 
 $('dN').innerHTML=Array.from({length:60},(_,i)=>`<option>${i+1}</option>`).join('');
 const d6=()=>1+Math.floor(Math.random()*6);
 const who=()=>NET.role==='guest'?'ospite':NET.role==='host'?'host':'';
-$('dRoll').onclick=()=>{ S.dice={n:+$('dN').value,x:+$('dX').value,by:who()}; S.dice.v=Array.from({length:S.dice.n},d6); save(); renderDice(); };
-$('dRe').onclick=()=>{ const d=S.dice; if(!d.v||d.two) return; d.v=d.v.map(x=>x>=d.x?x:d6()); save(); renderDice(); };
-$('d2').onclick=()=>{ S.dice={n:+$('dN').value,x:+$('dX').value,two:true,v:[d6(),d6()],by:who()}; save(); renderDice(); };
+function logRoll(kind){ const d=S.dice, su=byId(sel); S.rolls=(S.rolls||[]).concat([{k:kind,n:d.n,x:d.x,v:d.v.slice(),two:!!d.two,by:d.by||'',r:S.round,u:su?su.ab:'',t:new Date().toTimeString().slice(0,5)}]).slice(-300); }
+$('dRoll').onclick=()=>{ S.dice={n:+$('dN').value,x:+$('dX').value,by:who()}; S.dice.v=Array.from({length:S.dice.n},d6); logRoll('tiro'); save(); renderDice(); };
+$('dRe').onclick=()=>{ const d=S.dice; if(!d.v||d.two) return; d.v=d.v.map(x=>x>=d.x?x:d6()); logRoll('ritiro'); save(); renderDice(); };
+$('d2').onclick=()=>{ S.dice={n:+$('dN').value,x:+$('dX').value,two:true,v:[d6(),d6()],by:who()}; logRoll('2D6'); save(); renderDice(); };
 $('rMinus').onclick=()=>{ S.round=Math.max(0,S.round-1); save(); render(false); };
 $('rPlus').onclick=()=>{ S.round=Math.min(5,S.round+1); save(); render(false); };
 $('tA').onclick=()=>{ S.turn='a'; save(); render(false); };
@@ -500,6 +527,8 @@ $('mLos').onclick=()=>{ S.showLos=S.showLos!==true; try{ localStorage.setItem('c
 $('mMeasure').onclick=()=>{ measure=!measure; if(!measure) gTop.innerHTML=''; renderUnits(); };
 
 document.addEventListener('click',e=>{
+  if(e.target.closest('#popX')){ popFor=''; renderPop(); return; }
+  if(e.target.closest('#popMore')){ popFor=''; renderPop(); $('selBox').scrollIntoView({behavior:'smooth',block:'start'}); return; }
   const t=e.target.closest('[data-sel],[data-imp],[data-clr],[data-hit],[data-heal],[data-mdec],[data-minc],#szM,#szP,#toOut'); if(!t||e.target.closest('input')) return;
   if(t.dataset.mdec||t.dataset.minc){ const [id,i]=(t.dataset.mdec||t.dataset.minc).split(':'), u=byId(id); if(!u) return;
     S.alive[id]=(S.alive[id]||u.parts.map(p=>p.models)).slice(); S.alive[id][i]=Math.max(0,Math.min(u.parts[i].models,S.alive[id][i]+(t.dataset.mdec?-1:1)));
