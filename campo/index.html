@@ -47,7 +47,13 @@ svg#b{width:100%;height:auto;display:block;touch-action:none;user-select:none;-w
 aside{background:var(--panel);border-left:1px solid var(--line);padding:14px 14px 40px;display:flex;flex-direction:column;gap:16px}
 aside h2{margin:0 0 6px;font-size:20px}
 .score{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.sc{border-radius:12px;padding:10px 12px;color:#fff}
+.sc{border-radius:12px;padding:10px 12px;color:#fff;border:0;text-align:left;cursor:pointer;font:inherit;display:block;width:100%}
+#armyDlg{position:fixed;inset:0;z-index:60;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
+#armyDlg .in{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(560px,100%);max-height:88vh;overflow:auto}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin:10px 0}
+.sw button{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 8px;border-radius:9px;border:1px solid var(--line);background:none;color:var(--ink);font-size:12.5px;text-align:left;cursor:pointer}
+.sw button i{width:22px;height:22px;border-radius:50%;flex:none;border:1px solid #fff5}
+.sw button[aria-pressed="true"]{outline:2px solid var(--acc)}
 .sc b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif}
 .sc small{opacity:.88}
 .card{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -83,7 +89,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 18</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 19</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -128,8 +134,8 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
   <div>
    <h2>Punteggio · modelli eliminati</h2>
    <div class="score">
-    <div class="sc" style="background:var(--a)"><small id="sAn">Giocatore 1</small><b id="sA">0</b><small>punti da uccisioni</small></div>
-    <div class="sc" style="background:var(--b)"><small id="sBn">Giocatore 2</small><b id="sB">0</b><small>punti da uccisioni</small></div>
+    <button class="sc" data-army="a" style="background:var(--a);color:var(--at)" title="Tocca per cambiare colore e nome"><small id="sAn">Giocatore 1</small><b id="sA">0</b><small>punti da uccisioni · <u>colore</u></small></button>
+    <button class="sc" data-army="b" style="background:var(--b);color:var(--bt)" title="Tocca per cambiare colore e nome"><small id="sBn">Giocatore 2</small><b id="sB">0</b><small>punti da uccisioni · <u>colore</u></small></button>
    </div>
    <p class="note">Ogni unità vale i suoi punti in proporzione ai modelli eliminati; le unità di un solo modello valgono tutto o niente; personaggi e guardie del corpo contano a parte.</p>
   </div>
@@ -151,7 +157,30 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 <script>
 {
 const NS='http://www.w3.org/2000/svg', W=60, H=44, SIDES=['a','b'];
-const COL={a:{f:'#2f6b3f',s:'#e8dcc0',z:'#2f6b3f'},b:{f:'#7b3a88',s:'#f0c4f5',z:'#7b3a88'}};
+/* Colori degli eserciti: ognuno sceglie il suo (toccando il riquadro del punteggio). Viaggiano con l'esercito anche online. */
+const DEFCOL={a:'#2f6b3f',b:'#7b3a88'};
+const PRESETS=[
+ ['Dark Angels','#2f6b3f',/dark angels|angeli oscuri/i],['Ultramarines','#2b4f9e',/ultramarines/i],['Blood Angels','#a3242b',/blood angels|angeli sanguinari/i],
+ ['Space Wolves','#6f8aa0',/space wolves|lupi siderali/i],['Black Templars','#2a2a2e',/black templars|templari neri/i],['Salamanders','#2f7d3a',/salamanders|salamandre/i],
+ ['Imperial Fists','#d9a92a',/imperial fists|pugni imperiali/i],['Iron Hands','#4a4e55',/iron hands|mani di ferro/i],['White Scars','#d8d3c6',/white scars|cicatrici bianche/i],
+ ['Raven Guard','#33343b',/raven guard|guardia del corvo/i],['Deathwatch','#25262b',/deathwatch/i],['Space Marines','#2b4f9e',/space marines?$|adeptus astartes/i],
+ ['Grey Knights','#9aa3ad',/grey knights|cavalieri grigi/i],['Adeptus Custodes','#c49a2f',/custodes/i],['Adepta Sororitas','#8e1c1c',/sororitas|sorelle/i],
+ ['Death Korps of Krieg','#5e5a4c',/krieg/i],['Astra Militarum','#6b6b3f',/astra militarum|guardia imperiale/i],['Adeptus Mechanicus','#b3332b',/mechanicus/i],
+ ['Imperial Knights','#3d5fa8',/imperial knights|cavalieri imperiali/i],['Agenti dell’Imperium','#4d4a5a',/agents|agenti/i],
+ ['Chaos Space Marines','#6d1f1f',/chaos space marines|space marine del caos|heretic astartes/i],['World Eaters','#b0262a',/world eaters|mangiatori di mondi/i],
+ ['Death Guard','#7c8a3e',/death guard|guardia della morte/i],['Thousand Sons','#2d6fa3',/thousand sons|mille figli/i],['Emperor’s Children','#b0479c',/emperor.s children|figli dell.imperatore/i],
+ ['Chaos Daemons','#8b1f3f',/daemons|demoni/i],['Chaos Knights','#3a3236',/chaos knights|cavalieri del caos/i],
+ ['Aeldari','#1f6f6a',/aeldari|eldar|craftworld/i],['Drukhari','#24515c',/drukhari/i],['Tyranids','#7b3a88',/tyranids|tiranidi/i],
+ ['Genestealer Cults','#5f4a9b',/genestealer|culti/i],['Orks','#4f8a2b',/orks|orki/i],['Necrons','#3f8f6f',/necron/i],
+ ["T'au Empire",'#c48a3a',/t.au/i],['Leagues of Votann','#c46a2a',/votann/i]];
+const presetFor=fac=>{ for(const [n,c,re] of PRESETS.slice().sort((x,y)=>(y[0]==='Space Marines')-(x[0]==='Space Marines'))) if(re.test(fac||'')) return c; return null; };
+const hexRgb=h=>{ const n=parseInt(h.slice(1),16); return [n>>16&255,n>>8&255,n&255]; };
+const mix=(h,w,t)=>{ const a=hexRgb(h),b=hexRgb(w); return '#'+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,'0')).join(''); };
+const lum=h=>{ const [r,g,b]=hexRgb(h); return (0.299*r+0.587*g+0.114*b)/255; };
+const COL={a:{},b:{}};
+function refreshCol(){ SIDES.forEach(sd=>{ const h=(S.armies[sd]&&S.armies[sd].col)||DEFCOL[sd], light=lum(h)>0.6;
+  COL[sd]={f:h,s:light?mix(h,'#000000',.55):mix(h,'#ffffff',.75),z:h,t:light?'#15161a':'#ffffff',lab:mix(h,'#ffffff',.7)};
+  document.documentElement.style.setProperty('--'+sd,h); document.documentElement.style.setProperty('--'+sd+'t',COL[sd].t); }); }
 /* rovine: metà campo, specchiate al centro. x,y,w,h */
 const RH=[[6,14,7,5,'tl'],[18,5,5,8,'tr'],[13,26,6,4,'bl'],[24,16,5,5,'br'],[2,31,5,4,'tl']];
 const FLIP={tl:'br',br:'tl',tr:'bl',bl:'tr'};
@@ -307,7 +336,7 @@ function importArmy(side,text,name){
       parts:g.members.map(m=>({name:m.name,models:m.models,pts:m.pts,role:m.role,warlord:m.warlord,enh:m.enh,gear:m.gear,groups:m.groups.map(x=>({n:x.n,name:x.name,gear:x.gear}))}))};
     u.r=radius(u); return u; });
   const fac=(L.faction.split(' · ').pop()||'').trim();
-  S.armies[side]={name:name||fac||L.name||S.armies[side].name,faction:L.faction,units};
+  const oldCol=S.armies[side].col; S.armies[side]={name:name||fac||L.name||S.armies[side].name,faction:L.faction,units,col:presetFor(L.faction)||oldCol||DEFCOL[side]};
   units.forEach(u=>S.alive[u.id]=u.parts.map(p=>p.models));
   return units.length;
 }
@@ -341,7 +370,7 @@ function drawStatic(){
   curRuins().forEach(b=>{ const [x,y,w,h]=b; el('rect',{x,y,width:w,height:h,fill:'#8b836f2a',stroke:'#c9bd9c','stroke-width':.12,'stroke-dasharray':'.4 .25'},gStatic);
     wallsOf(b).forEach(([a,c,d,e])=>el('line',{x1:a,y1:c,x2:d,y2:e,stroke:'#e2d6b6','stroke-width':.45,'stroke-linecap':'round'},gStatic)); });
   const lab=(x,y,t,c,s,anc)=>{ const e=el('text',{x,y,'text-anchor':anc||'middle','font-size':s||1.1,fill:c,'font-family':'Barlow Condensed','font-weight':700},gStatic); e.textContent=t; };
-  lab(30,1.5,'ZONA '+S.armies.b.name.toUpperCase()+' (12")','#e9c2ef'); lab(30,H-0.8,'ZONA '+S.armies.a.name.toUpperCase()+' (12")','#cfe7d4');
+  lab(30,1.5,'ZONA '+S.armies.b.name.toUpperCase()+' (12")',COL.b.lab); lab(30,H-0.8,'ZONA '+S.armies.a.name.toUpperCase()+' (12")',COL.a.lab);
   for(let x=0;x<=W;x+=6){ lab(x,H+0.85,x+'"','#9a9da8',.75); lab(x,-0.35,x+'"','#9a9da8',.75); }
   for(let y=0;y<=H;y+=6){ lab(-0.25,y+0.25,y+'"','#9a9da8',.75,'end'); lab(W+0.25,y+0.25,y+'"','#9a9da8',.75,'start'); }
 }
@@ -363,8 +392,8 @@ function drawTokens(){
   allUnits().forEach(u=>{ const [x,y]=where(u), c=COL[u.side], dead=aliveCount(u)===0;
     const g=el('g',{class:'tok','data-id':u.id,transform:`translate(${x} ${y})`,opacity:dead?.3:1},gTok);
     el('circle',{r:u.r,fill:c.f,stroke:sel===u.id?'#f2c94c':c.s,'stroke-width':sel===u.id?.3:.15},g);
-    const t=el('text',{y:u.r>1.3?-0.05:0.35,'text-anchor':'middle','font-size':Math.min(1.15,u.r*.8),fill:'#fff'},g); t.textContent=u.ab;
-    if(u.r>1.3){ const m=el('text',{y:u.r*.55,'text-anchor':'middle','font-size':.75,fill:'#ffffffcc'},g); m.textContent=aliveCount(u)+' mod.'; }
+    const t=el('text',{y:u.r>1.3?-0.05:0.35,'text-anchor':'middle','font-size':Math.min(1.15,u.r*.8),fill:c.t},g); t.textContent=u.ab;
+    if(u.r>1.3){ const m=el('text',{y:u.r*.55,'text-anchor':'middle','font-size':.75,fill:c.t,opacity:.85},g); m.textContent=aliveCount(u)+' mod.'; }
     const dt=dmgTot(u); if(dt>0&&!dead){ const bx=u.r*.72, by=-u.r*.72; el('circle',{cx:bx,cy:by,r:.62,fill:'#d23b32',stroke:'#fff','stroke-width':.08},g);
       const bt=el('text',{x:bx,y:by+.3,'text-anchor':'middle','font-size':.8,fill:'#fff'},g); bt.textContent='-'+dt; }
   });
@@ -451,7 +480,7 @@ const $=id=>document.getElementById(id);
 function partScore(u){ return u.parts.reduce((a,p,i)=>{ const al=(S.alive[u.id]||[])[i]??p.models, lost=p.models-al; return a+(p.models===1?(lost>=1?p.pts:0):p.pts*lost/p.models); },0); }
 function renderImport(){
   SIDES.forEach(side=>{ const A=S.armies[side], n=A.units.length;
-    $(side==='a'?'impA':'impB').innerHTML=`<label class="f">${side==='a'?'Giocatore 1 · zona in basso, verde':'Giocatore 2 · zona in alto, viola'}<input type="text" id="nm-${side}" value="${esc(A.name)}" aria-label="Nome esercito"></label>
+    $(side==='a'?'impA':'impB').innerHTML=`<label class="f">${side==='a'?'Giocatore 1 · zona in basso':'Giocatore 2 · zona in alto'}<input type="text" id="nm-${side}" value="${esc(A.name)}" aria-label="Nome esercito"></label>
       ${n?`<p class="note">${n} unità importate${A.faction?' · '+esc(A.faction):''}</p>`:''}
       <textarea id="tx-${side}" placeholder="Incolla qui il testo esportato dall'app…" aria-label="Lista esportata"></textarea>
       <div class="row"><button class="btn p" data-imp="${side}">Importa lista</button>${n?`<button class="btn" data-clr="${side}">Togli esercito</button>`:''}</div><p class="note" id="msg-${side}"></p>`; });
@@ -459,7 +488,7 @@ function renderImport(){
 function renderUnits(){
   SIDES.forEach(side=>{ const A=S.armies[side];
     $(side==='a'?'uA':'uB').innerHTML=`<h3 style="margin:4px 0;color:${COL[side].f}">${esc(A.name)}</h3>`+(A.units.length?A.units.map(u=>{ const dead=aliveCount(u)===0;
-      return `<div class="urow ${sel===u.id?'on':''} ${dead?'dead':''}" data-sel="${u.id}"><span class="ab" style="background:${COL[side].f}">${esc(u.ab)}</span>
+      return `<div class="urow ${sel===u.id?'on':''} ${dead?'dead':''}" data-sel="${u.id}"><span class="ab" style="background:${COL[side].f};color:${COL[side].t}">${esc(u.ab)}</span>
        <div class="parts">${u.parts.map((p,i)=>`<div class="part"><span>${esc(p.name)}</span><span><input type="number" min="0" max="${p.models}" value="${(S.alive[u.id]||[])[i]??p.models}" data-al="${u.id}:${i}" aria-label="${esc(p.name)}: modelli vivi"> / <input type="number" min="1" max="60" value="${p.models}" data-mc="${u.id}:${i}" title="Modelli totali dell’unità" aria-label="${esc(p.name)}: modelli totali"></span></div>`).join('')}</div>
        <span class="pts">${u.parts.reduce((a,p)=>a+p.pts,0)} pt<br>${onBoard(u)?'in campo':'fuori'}${dmgTot(u)?`<br><b style="color:#d23b32">−${dmgTot(u)} ferite</b>`:''}</span></div>`; }).join(''):'<p class="note">Nessuna lista importata.</p>');
   });
@@ -515,7 +544,7 @@ function renderDice(){ const d=S.dice||{}, v=d.v||[]; $('dN').value=d.n||6; $('d
     ${r.v.length<=12?r.v.map(x=>`<span class="d ${x===6?'c':(r.two||x>=r.x)?'ok':'ko'}">${x}</span>`).join(''):''}<b>${r.two?'= '+r.v.reduce((a,b)=>a+b,0):r.v.filter(x=>x>=r.x).length+' succ.'}</b>${r.by?`<span class="tm">${esc(r.by)}</span>`:''}</div>`;
   $('dHist').innerHTML=R.length?`<b style="font-size:14px">Ultimi tiri</b>${R.slice(0,3).map(one).join('')}${R.length>3?`<details${dHistOpen?' open':''} id="dHistAll"><summary>Storico completo (${R.length})</summary>${R.slice(3).map(one).join('')}</details>`:''}`:''; }
 let dHistOpen=false; document.addEventListener('toggle',e=>{ if(e.target.id==='dHistAll') dHistOpen=e.target.open; },true);
-function render(full){ STAGE=stagePos(); if(full!==false) drawStatic(); drawTokens(); renderUnits(); renderDice(); renderPop(); }
+function render(full){ refreshCol(); STAGE=stagePos(); if(full!==false) drawStatic(); drawTokens(); renderUnits(); renderDice(); renderPop(); }
 
 $('dN').innerHTML=Array.from({length:60},(_,i)=>`<option>${i+1}</option>`).join('');
 const d6=()=>1+Math.floor(Math.random()*6);
@@ -533,7 +562,23 @@ document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowe
 $('mLos').onclick=()=>{ S.showLos=S.showLos!==true; try{ localStorage.setItem('campo40k-generico',JSON.stringify(S)); }catch(_){} render(false); };
 $('mMeasure').onclick=()=>{ measure=!measure; if(!measure) gTop.innerHTML=''; renderUnits(); };
 
+function openArmy(sd){ const A=S.armies[sd], cur=(A.col||DEFCOL[sd]).toLowerCase(); let d=document.getElementById('armyDlg'); if(d) d.remove();
+  d=document.createElement('div'); d.id='armyDlg'; d.setAttribute('role','dialog'); d.setAttribute('aria-label','Personalizza esercito');
+  d.innerHTML=`<div class="in"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font:700 22px 'Barlow Condensed',sans-serif">Personalizza esercito</b><button class="btn" id="adX" aria-label="Chiudi">×</button></div>
+    <p class="tm" style="margin:2px 0 10px">${sd==='a'?'Giocatore 1 · zona in basso':'Giocatore 2 · zona in alto'}${A.faction?' · '+esc(A.faction):''}</p>
+    <label class="f">Nome<input type="text" id="adName" value="${esc(A.name)}"></label>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:12px"><span style="width:56px;height:56px;border-radius:50%;background:${cur};border:3px solid ${COL[sd].s};display:flex;align-items:center;justify-content:center;color:${COL[sd].t};font-weight:700">AB</span>
+      <label class="f">Colore personalizzato<input type="color" id="adCol" value="${cur}" style="width:80px;height:44px;padding:2px"></label></div>
+    <b style="display:block;margin-top:12px">Colori per fazione</b>
+    <div class="sw">${PRESETS.map(([n,c])=>`<button data-col="${c}" aria-pressed="${c.toLowerCase()===cur}"><i style="background:${c}"></i>${esc(n)}</button>`).join('')}</div>
+    <p class="note">Il colore e il nome si vedono anche sullo schermo dell’avversario.</p></div>`;
+  document.body.appendChild(d); d.dataset.side=sd; }
+function setArmy(sd,patch){ Object.assign(S.armies[sd],patch); save(); render(); renderImport(); }
 document.addEventListener('click',e=>{
+  const sc=e.target.closest('[data-army]'); if(sc){ openArmy(sc.dataset.army); return; }
+  const dlg=e.target.closest('#armyDlg');
+  if(dlg){ const sd=dlg.dataset.side; if(e.target.id==='adX'||e.target===dlg){ dlg.remove(); return; }
+    const b=e.target.closest('[data-col]'); if(b){ setArmy(sd,{col:b.dataset.col}); openArmy(sd); } return; }
   if(e.target.closest('#popX')){ popFor=''; renderPop(); return; }
   if(e.target.closest('#popMore')){ popFor=''; renderPop(); $('selBox').scrollIntoView({behavior:'smooth',block:'start'}); return; }
   const t=e.target.closest('[data-sel],[data-imp],[data-clr],[data-hit],[data-heal],[data-mdec],[data-minc],#szM,#szP,#toOut'); if(!t||e.target.closest('input')) return;
@@ -553,6 +598,7 @@ document.addEventListener('click',e=>{
   if(t.id==='toOut'){ if(onBoard(su)) delete S.pos[su.id]; else S.pos[su.id]=[30,su.side==='a'?H-6:6]; save(); render(false); }
 });
 document.addEventListener('change',e=>{ const t=e.target;
+  if(t.id==='adCol'||t.id==='adName'){ const sd=document.getElementById('armyDlg').dataset.side; if(t.id==='adCol') setArmy(sd,{col:t.value}); else setArmy(sd,{name:t.value.trim()||S.armies[sd].name}); openArmy(sd); return; }
   if(t.dataset&&t.dataset.al){ const [id,i]=t.dataset.al.split(':'), u=byId(id); if(!u) return; const n=u.parts[i].models; S.alive[id]=S.alive[id]||u.parts.map(p=>p.models); S.alive[id][i]=Math.max(0,Math.min(n,+t.value||0)); save(); render(false); }
   if(t.id==='losT'){ S.showLos=t.checked; try{ localStorage.setItem('campo40k-generico',JSON.stringify(S)); }catch(_){} render(false); return; }
   if(t.dataset&&t.dataset.mc){ const [id,i]=t.dataset.mc.split(':'), u=byId(id); if(!u) return; const old=u.parts[i].models, n=Math.max(1,Math.min(60,+t.value||1));
@@ -639,7 +685,7 @@ document.addEventListener('click',async e=>{ const t=e.target.closest('#nHost,#n
   if(t.id==='nCopy'){ try{ await navigator.clipboard.writeText(shareLink()); t.textContent='Copiato ✓'; }catch(_){ t.textContent='Seleziona e copia'; } }
 });
 
-renderImport(); renderNet(); render();
+refreshCol(); renderImport(); renderNet(); render();
 if(allUnits().length) $('impBox').open=false;
 /* Aggiornamenti: utile soprattutto se la pagina è aperta come app dalla schermata Home, dove non c'è il tasto Ricarica. */
 const MYVER=+((document.querySelector('h1 small')||{}).textContent||'').replace(/\D/g,'')||0;
