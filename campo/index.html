@@ -79,7 +79,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 9</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 10</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -178,21 +178,20 @@ function wallsOf([x,y,w,h,o,g]){ const T=[[x,y],[x+w,y]],B=[[x,y+h],[x+w,y+h]],L
     const f=g[i]||.5, gw=1.2/len, f1=Math.max(.1,f-gw/2), f2=Math.min(.9,f+gw/2);
     out.push([a,b,a+(c-a)*f1,b+(d-b)*f1],[a+(c-a)*f2,b+(d-b)*f2,c,d]); });
   return out; }
-/* Linea di vista: un tratto è bloccato se taglia un muro, oppure se attraversa una rovina in cui non stanno né chi tira né il bersaglio. */
+/* Linea di vista: solo i muri bloccano. Si prendono punti sparsi su tutta la basetta del bersaglio e si guarda quanti
+   si vedono da almeno un punto della basetta di chi tira. Meno del 10% visibile = nascosto; dal 10% al 90% = visibile
+   con copertura; oltre il 90% = visibile. Un bersaglio dentro una rovina ha comunque copertura. Entro 15" non si è mai nascosti. */
 function segX(p,q,r,t){ const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
   const d1=d(r,t,p),d2=d(r,t,q),d3=d(p,q,r),d4=d(p,q,t); return (d1*d2<0)&&(d3*d4<0); }
 const inBox=([px,py],[x,y,w,h])=>px>x&&px<x+w&&py>y&&py<y+h;
-function rayThroughBox(p,q,b){ const [x,y,w,h]=b; const e=[[[x,y],[x+w,y]],[[x+w,y],[x+w,y+h]],[[x+w,y+h],[x,y+h]],[[x,y+h],[x,y]]];
-  return e.some(([r,t])=>segX(p,q,r,t))||(inBox(p,b)&&inBox(q,b)); }
-function rayClear(p,q){ const ru=curRuins();
-  for(const b of ru){ for(const [a,bb,c,d] of wallsOf(b)) if(segX(p,q,[a,bb],[c,d])) return false;
-    if(!inBox(p,b)&&!inBox(q,b)&&rayThroughBox(p,q,b)) return false; }
-  return true; }
-function los(u,v){ const p=where(u), q=where(v), dx=q[0]-p[0], dy=q[1]-p[1], L=Math.hypot(dx,dy)||1, nx=-dy/L, ny=dx/L;
-  let clear=0; const offs=[0,.75,-.75];
-  offs.forEach(k=>{ const a=[p[0]+nx*u.r*k,p[1]+ny*u.r*k], b=[q[0]+nx*v.r*k,q[1]+ny*v.r*k]; if(rayClear(a,b)) clear++; });
-  const cover=curRuins().some(b=>inBox(q,b));
-  return {see:clear>0, full:clear===3, cover, dist:Math.max(0,L-u.r-v.r)}; }
+function rayClear(p,q,walls){ for(const [a,b,c,d] of walls) if(segX(p,q,[a,b],[c,d])) return false; return true; }
+function discPts(c,r,rings){ const pts=[c]; for(let k=1;k<=rings;k++){ const rr=r*k/rings*0.97, n=6*k; for(let j=0;j<n;j++){ const t=2*Math.PI*j/n; pts.push([c[0]+rr*Math.cos(t),c[1]+rr*Math.sin(t)]); } } return pts; }
+function los(u,v){ const p=where(u), q=where(v), walls=curRuins().flatMap(wallsOf);
+  const from=discPts(p,u.r,1), to=discPts(q,v.r,3);
+  const seen=to.filter(t=>from.some(f=>rayClear(f,t,walls))).length, pct=seen/to.length;
+  const inRuin=curRuins().some(b=>inBox(q,b));
+  const dist=Math.max(0,Math.hypot(q[0]-p[0],q[1]-p[1])-u.r-v.r), near=dist<=15&&pct<0.1;   // entro 15" non si è mai nascosti
+  return {see:pct>=0.1||near, near, pct, full:pct>=0.9, cover:(pct>=0.1||near)&&(pct<0.9||inRuin), inRuin, dist}; }
 
 /* ================= PARSER LISTA APP GW ================= */
 const GEAR=/(pistol|fucil|lasgun|laspistol|rifle|carabin|carbine|bolt|bolter|spada|sword|lama|blade|ascia|axe|maglio|hammer|martell|mazza|mace|maul|artigl|claw|pugn|fist|guant|gauntlet|arma|weapon|lancia|lance|cannon|cannone|launcher|lanciagranat|lanciamissil|lanciarazzi|granat|grenade|motosega|chain|fiamm|flamer|melta|plasma|laser|autocannon|mitragliat|stubber|shotgun|fucile|scudo|shield|baionett|bayonet|vox|stendard|standard|banner|vessill|icona|icon|medi|kit|picca|spike|frusta|whip|sciabol|sabre|saber|coltello|knife|daga|dagger|bastone|staff|stave|tenaglia|pincer|mortaio|mortar|obice|howitzer|missil|missile|torpedo|blaster|demolition|demolizion|carica|charge|cingol|track|zoccol|hoof|morso|bite|denti|teeth|armi|ranged|melee|mischia|close combat|combattimento)/i;
@@ -350,9 +349,9 @@ function drawTokens(){
     if(+rg.mv>0) ring(+rg.mv,'#9be59b','movimento '+rg.mv+'"','.5 .35');
     if(S.showLos===true) allUnits().filter(v=>v.side!==su.side&&onBoard(v)&&aliveCount(v)>0).forEach(v=>{ const r=los(su,v), q=where(v);
       const col=!r.see?'#e5534b':(r.cover?'#f2a93b':'#5fd38a');
-      el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:col,'stroke-width':.12,'stroke-dasharray':r.see?(r.full?'none':'.6 .3'):'.25 .35',opacity:.9},gOver);
+      el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:col,'stroke-width':.12,'stroke-dasharray':r.see?'none':'.25 .35',opacity:.9},gOver);
       const t=el('text',{x:(x+q[0])/2,y:(y+q[1])/2-.25,'text-anchor':'middle','font-size':.8,fill:col,'font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver);
-      t.textContent=Math.round(r.dist*10)/10+'" '+(!r.see?'nascosto':(r.cover?'copertura':(r.full?'visibile':'in parte'))); });
+      t.textContent=Math.round(r.dist*10)/10+'" '+(!r.see?'nascosto':(r.near?'entro 15": visibile · copertura':r.full&&!r.inRuin?'visibile':Math.round(r.pct*100)+'% visibile · copertura')); });
   }
   allUnits().forEach(u=>{ const [x,y]=where(u), c=COL[u.side], dead=aliveCount(u)===0;
     const g=el('g',{class:'tok','data-id':u.id,transform:`translate(${x} ${y})`,opacity:dead?.3:1},gTok);
@@ -441,7 +440,7 @@ function renderUnits(){
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="tm">${a<=0?'eliminati':w?`modello ferito: ${w-d}/${w} F`:(d?`${d} ferite segnate`:'ferite: imposta F sotto')}</span>
           <span style="display:flex;gap:6px"><button class="btn" data-hit="${su.id}:${i}" style="${btn};background:#d23b32;color:#fff;border-color:#d23b32" aria-label="Segna una ferita">−1 F</button><button class="btn" data-heal="${su.id}:${i}" style="${btn}" aria-label="Togli una ferita">+1 F</button></span></div></div>`; }).join('')}
     <div class="row"><button class="btn" id="toOut">${onBoard(su)?'Fuori campo':'In campo'}</button></div>
-    ${S.showLos===true?'<p class="note" style="margin-top:2px">Linee di vista: verde visibile · arancio in copertura · rosso tratteggiato nascosto.</p>':''}
+    ${S.showLos===true?'<p class="note" style="margin-top:2px">Linee di vista (solo i muri bloccano): verde visibile oltre il 90% · arancio visibile in parte o dentro una rovina, con copertura · rosso tratteggiato nascosto (meno del 10%, solo oltre 15\").</p>':''}
     <details data-k="mis" ${op('mis',true)}><summary><b>Movimento e gittate</b></summary>
       <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
       <p class="note">Anelli misurati dal bordo della basetta.</p></details>
