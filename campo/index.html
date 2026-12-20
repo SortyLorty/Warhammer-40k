@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campo di battaglia 40k</title>
+<meta name="description" content="Plancia semplificata per Warhammer 40,000: importa la lista dall'app ufficiale, schiera i segnalini, misura, tira i dadi e gioca anche online con un amico.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e3da,#111214);--ink:light-dark(#1c1d21,#ebe7df);--muted:light-dark(#5f626c,#9a9ca6);--panel:light-dark(#fbfaf7,#1b1c21);--line:light-dark(#d3cdc1,#2d2f37);--a:#2f6b3f;--b:#7b3a88;--acc:#c99a22}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Arial Narrow,sans-serif;letter-spacing:.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;background:#191b1f;color:#ece9e2}
+header h1{margin:0;font-size:24px;font-weight:700;margin-right:auto}
+header a{color:#e7c768;font-weight:600;text-decoration:none}
+.ctl{display:flex;align-items:center;gap:4px;background:#ffffff12;border:1px solid #ffffff22;border-radius:10px;padding:2px}
+.ctl span{padding:0 8px;font-weight:600}
+.ctl button,.hb{background:none;border:0;border-radius:8px;min-width:40px;height:40px;cursor:pointer;color:#ece9e2;font-weight:700;padding:0 10px}
+.ctl button[aria-pressed=true],.hb[aria-pressed=true]{background:var(--acc);color:#1b1b1b}
+.hb{border:1px solid #ffffff33}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:calc(100vh - 62px)}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+.boardwrap{padding:10px;background:#0d0e10;display:flex;flex-direction:column;gap:6px;position:relative}
+svg#b{width:100%;height:auto;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.hint{color:#a7a9b2;font-size:13px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.hint b{color:#e9dfc4}
+.tok{cursor:grab}
+.tok text{pointer-events:none;font-family:"Barlow Condensed",sans-serif;font-weight:700}
+#tip{position:absolute;z-index:5;max-width:360px;background:#15161add;backdrop-filter:blur(4px);color:#eee9df;border:1px solid #c99a2299;border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.35;pointer-events:none;box-shadow:0 6px 18px #0008}
+#tip b{font-family:"Barlow Condensed",sans-serif;font-size:16px}
+.tm{color:var(--muted)} #tip .tm{color:#b9bbc4}
+.info ul{margin:3px 0;padding-left:16px}.info li{margin:1px 0}
+.under{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin-top:4px}
+@media(max-width:700px){.under{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--panel);color:var(--ink);border-radius:12px;padding:10px 12px}
+.box h2{margin:0 0 4px;font-size:19px}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:14px 14px 40px;display:flex;flex-direction:column;gap:16px}
+aside h2{margin:0 0 6px;font-size:20px}
+.score{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sc{border-radius:12px;padding:10px 12px;color:#fff}
+.sc b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif}
+.sc small{opacity:.88}
+.card{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.btn{height:40px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 12px;cursor:pointer;font-weight:600}
+.btn.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+input[type=text],input[type=number],select{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}
+textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px;font:13px/1.4 ui-monospace,Menlo,monospace}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.note{font-size:12.5px;color:var(--muted)}
+.units{display:flex;flex-direction:column;gap:4px}
+.urow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;border:1px solid transparent;cursor:pointer}
+.urow:hover{border-color:var(--line)}
+.urow.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.urow.dead{opacity:.45}
+.ab{height:28px;border-radius:999px;color:#fff;font:700 13px/28px "Barlow Condensed",sans-serif;text-align:center}
+.parts{display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.part{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.part input{width:56px;height:32px;text-align:center;padding:0 4px}
+.pts{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
+details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;padding:4px 0}
+.dres{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.d{width:30px;height:30px;border-radius:7px;border:2px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-weight:700}
+.d.ok{border-color:#2e8b57;color:#2e8b57}.d.ko{opacity:.5}.d.c{background:var(--acc);border-color:var(--acc);color:#1b1b1b}
+.dsum{font:700 22px/1 "Barlow Condensed",sans-serif;margin-top:6px}
+.army{border-left:5px solid var(--c);padding-left:10px}
+.status{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.status i{width:10px;height:10px;border-radius:50%;background:#888;display:inline-block}
+.status.on i{background:#2e9b5f}.status.wait i{background:var(--acc)}.status.err i{background:#d23b32}
+.link{font:13px ui-monospace,Menlo,monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Campo di battaglia 40k</h1>
+  <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
+  <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
+  <button class="hb" id="mMeasure" aria-pressed="false">Righello</button>
+  <a href="../">Codex Rapido</a>
+</header>
+<main>
+ <section class="boardwrap">
+  <div id="tip" role="tooltip" hidden></div>
+  <svg id="b" viewBox="-15 -1.5 90 47" aria-label="Campo di battaglia 60 per 44 pollici"></svg>
+  <div class="hint"><span id="cur" style="color:#f2c94c;font-weight:600;min-width:150px">Cursore: –</span><span><b>Trascina</b> un segnalino per schierarlo o muoverlo.</span><span><b>Passa sopra</b> per i dettagli, <b>tocca</b> per selezionare e vedere gli anelli.</span><span>Colonne laterali: unità fuori campo / in riserva.</span></div>
+  <div class="under">
+   <div class="box">
+    <h2>Mosse e posizioni</h2>
+    <p class="note">Copia le posizioni per salvarle o mandarle in chat; incolla un testo e premi Applica per spostare i segnalini.</p>
+    <div class="row"><button class="btn p" id="copy">Copia posizioni</button><button class="btn" id="apply">Applica testo</button><button class="btn" id="clearIo">Svuota</button><button class="btn" id="allOut">Tutto fuori campo</button></div>
+    <textarea id="io" aria-label="Testo posizioni" placeholder="Es.: CAM+ 30,38 1+5"></textarea>
+    <p class="note" id="ioMsg"></p>
+   </div>
+   <div class="box">
+    <h2>Dadi</h2>
+    <div class="row">
+     <label class="f">Quanti D6<select id="dN"></select></label>
+     <label class="f">Successo con<select id="dX"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
+    </div>
+    <div class="row"><button class="btn p" id="dRoll">Tira</button><button class="btn" id="dRe">Ritira falliti</button><button class="btn" id="d2">2D6</button></div>
+    <div id="dOut"></div>
+   </div>
+  </div>
+ </section>
+
+ <aside>
+  <div class="card">
+   <h2>Partita online</h2>
+   <div id="netBox"></div>
+  </div>
+  <div>
+   <h2>Punteggio · modelli eliminati</h2>
+   <div class="score">
+    <div class="sc" style="background:var(--a)"><small id="sAn">Giocatore 1</small><b id="sA">0</b><small>punti da uccisioni</small></div>
+    <div class="sc" style="background:var(--b)"><small id="sBn">Giocatore 2</small><b id="sB">0</b><small>punti da uccisioni</small></div>
+   </div>
+   <p class="note">Ogni unità vale i suoi punti in proporzione ai modelli eliminati; le unità di un solo modello valgono tutto o niente; personaggi e guardie del corpo contano a parte.</p>
+  </div>
+  <div class="card" id="selBox"></div>
+  <details id="impBox" open>
+   <summary>Importa le liste</summary>
+   <p class="note">Nell'app Warhammer 40,000 apri la lista, menu ⋮ → condividi/esporta come testo, e incolla qui. Funziona con l'app in italiano e in inglese.</p>
+   <div id="impA" class="army" style="--c:var(--a)"></div>
+   <div id="impB" class="army" style="--c:var(--b);margin-top:14px"></div>
+  </details>
+  <details open><summary>Unità e modelli vivi</summary>
+   <div id="uA" class="units"></div>
+   <div id="uB" class="units" style="margin-top:12px"></div>
+  </details>
+ </aside>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const NS='http://www.w3.org/2000/svg', W=60, H=44, SIDES=['a','b'];
+const COL={a:{f:'#2f6b3f',s:'#e8dcc0',z:'#2f6b3f'},b:{f:'#7b3a88',s:'#f0c4f5',z:'#7b3a88'}};
+/* rovine: metà campo, specchiate al centro. x,y,w,h */
+const RH=[[6,14,7,5],[18,5,5,8],[13,26,6,4],[24,16,5,5],[2,31,5,4]];
+const RUINS=RH.concat(RH.map(([x,y,w,h])=>[W-x-w,H-y-h,w,h]));
+
+/* ================= PARSER LISTA APP GW ================= */
+const SEC=/^(unit[àa] aggregate|attached units|personaggi|characters|eroi epici|epic heroes?|linea di battaglia|battleline|altre schede tecniche|other datasheets|trasporti appositi|dedicated transports|unit[àa] alleate|allied units|fortificazioni|fortifications)\s*$/i;
+const GRP=/^(unit[àa] aggregata|attached unit)\s*\d+\s*$/i;
+const UNIT=/^(.+?)\s*\((\d+)\s*(punti|points|pts|pt)\)\s*$/i;
+const SIZE=/(strike force|incursion|onslaught|combat patrol|forza d.attacco|incursione|assalto|pattuglia)/i;
+function parseList(text){
+  const out={name:'',faction:'',units:[]}; let started=false, group=null, cur=null, model=null;
+  const head=[];
+  for(const raw of text.replace(/\r/g,'').split('\n')){
+    const line=raw.trim(); if(!line) continue;
+    if(/^(esportato con|exported with)/i.test(line)) continue;
+    if(GRP.test(line)){ started=true; group={members:[]}; out.units.push(group); cur=null; model=null; continue; }
+    const bullet=/^[•\-\*·]/.test(line), sub=/^[◦∘○]/.test(line);
+    if(!bullet&&!sub&&(SEC.test(line)||(started&&line===line.toUpperCase()&&/[A-ZÀ-Ý]{4}/.test(line)&&!/\(\d/.test(line)))){ started=true; group=null; cur=null; model=null; continue; }
+    if(!started){ head.push(line); continue; }
+    if(!bullet&&!sub){
+      const m=line.match(UNIT); if(!m||SIZE.test(m[1])) continue;
+      cur={name:m[1].trim(),pts:+m[2],groups:[],gear:[],role:'',warlord:false,enh:''}; model=null;
+      if(group) group.members.push(cur); else out.units.push({members:[cur]});
+      continue;
+    }
+    if(!cur) continue;
+    const t=line.replace(/^[•\-\*·◦∘○]\s*/,'');
+    if(bullet){
+      if(/^(aggregat[ao] come|attached as)\s*:/i.test(t)){ cur.role=t.split(':').slice(1).join(':').trim(); model=null; continue; }
+      if(/^(generale|warlord)$/i.test(t)){ cur.warlord=true; model=null; continue; }
+      if(/^(potenziament[oi]|enhancements?)\s*:/i.test(t)){ cur.enh=t.split(':').slice(1).join(':').trim(); model=null; continue; }
+      const mm=t.match(/^(\d+)\s*x\s+(.+)$/i);
+      if(mm){ model={n:+mm[1],name:mm[2].trim(),gear:[]}; cur.groups.push(model); } else { cur.gear.push(t); model=null; }
+    } else if(model){ model.gear.push(t); }
+  }
+  out.name=(head[0]||'').replace(UNIT,'$1').trim();
+  out.faction=head.slice(1,3).join(' · ');
+  out.units=out.units.filter(g=>g.members&&g.members.length);
+  out.units.forEach(g=>g.members.forEach(u=>{
+    const mg=u.groups.filter(x=>x.gear.length);
+    u.models=mg.length?mg.reduce((a,x)=>a+x.n,0):1;
+    u.groups.filter(x=>!x.gear.length).forEach(x=>u.gear.push(x.n+'x '+x.name));
+    u.groups=mg;
+  }));
+  return out;
+}
+
+/* ================= STATO ================= */
+const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},round:1,turn:'a',dice:{n:6,x:3,v:[]}});
+let S=fresh(), sel='', measure=false;
+function loadInto(d){ if(!d||typeof d!=='object') return; const f=fresh(); S=Object.assign(f,d); S.armies=Object.assign(f.armies,d.armies||{}); S.pos=Object.assign({},d.pos||{}); S.alive=Object.assign({},d.alive||{}); S.rings=Object.assign({},d.rings||{}); }
+try{ loadInto(JSON.parse(localStorage.getItem('campo40k-generico')||'null')); }catch(_){}
+let applying=false, sendT;
+const save=()=>{ try{ localStorage.setItem('campo40k-generico',JSON.stringify(S)); }catch(_){}
+  if(!applying){ clearTimeout(sendT); sendT=setTimeout(netSend,120); } };
+const allUnits=()=>SIDES.flatMap(s=>S.armies[s].units);
+const byId=id=>allUnits().find(u=>u.id===id);
+
+const STOP=/^(di|del|della|dell|dello|degli|delle|da|in|e|la|il|lo|le|the|of|squadra|squad|unit[àa]|armatura|armour|armor)$/i;
+function abbr(name){ const w=name.replace(/[’'()]/g,' ').split(/\s+/).filter(x=>x&&!STOP.test(x)); let a=w.map(x=>x[0]).join('').toUpperCase().slice(0,3); if(a.length<2) a=(w[0]||name).slice(0,3).toUpperCase(); return a; }
+function radius(u){ const m=u.parts.reduce((a,p)=>a+p.models,0), body=u.parts[u.parts.length-1];
+  if(m===1){ const pts=body.pts; return +(Math.max(1.0,Math.min(2.5,0.9+pts/170))).toFixed(1); }
+  return +(Math.min(3.4,0.7+0.55*Math.sqrt(m))).toFixed(1); }
+function importArmy(side,text,name){
+  const L=parseList(text); if(!L.units.length) return 0;
+  const other=S.armies[side==='a'?'b':'a'].units.map(u=>u.ab), used=new Set(other);
+  S.armies[side].units.forEach(u=>{ delete S.pos[u.id]; delete S.alive[u.id]; delete S.rings[u.id]; });
+  const units=L.units.map((g,i)=>{
+    const body=g.members[g.members.length-1];
+    let ab=abbr(body.name)+(g.members.length>1?'+':''), base=ab, k=2; while(used.has(ab)){ ab=base+k; k++; } used.add(ab);
+    const u={id:side+i+'_'+Date.now().toString(36).slice(-4),ab,side,name:g.members.map(m=>m.name).join(' + '),
+      parts:g.members.map(m=>({name:m.name,models:m.models,pts:m.pts,role:m.role,warlord:m.warlord,enh:m.enh,gear:m.gear,groups:m.groups.map(x=>({n:x.n,name:x.name,gear:x.gear}))}))};
+    u.r=radius(u); return u; });
+  const fac=(L.faction.split(' · ').pop()||'').trim();
+  S.armies[side]={name:name||fac||L.name||S.armies[side].name,faction:L.faction,units};
+  units.forEach(u=>S.alive[u.id]=u.parts.map(p=>p.models));
+  return units.length;
+}
+
+/* ================= CAMPO ================= */
+const svg=document.getElementById('b');
+const el=(t,a,p)=>{ const e=document.createElementNS(NS,t); for(const k in a) e.setAttribute(k,a[k]); if(p) p.appendChild(e); return e; };
+function stagePos(){ const out={}; let maxY=44;
+  SIDES.forEach(side=>{ const x0= side==='b'?-14.3:61.3, colW=13; let cx=x0, cy=0.2, rowH=0;
+    S.armies[side].units.forEach(u=>{ const d=u.r*2+0.3; if(cx+d>x0+colW){ cx=x0; cy+=rowH; rowH=0; } out[u.id]=[+(cx+u.r).toFixed(2),+(cy+u.r).toFixed(2)]; cx+=d; rowH=Math.max(rowH,d); maxY=Math.max(maxY,cy+rowH); }); });
+  return {pos:out,maxY}; }
+let STAGE={pos:{},maxY:44};
+const where=u=>S.pos[u.id]||STAGE.pos[u.id]||[0,0];
+const onBoard=u=>!!S.pos[u.id];
+const aliveCount=u=>(S.alive[u.id]||[]).reduce((a,b)=>a+b,0);
+const gStatic=el('g',{},svg), gOver=el('g',{},svg), gTok=el('g',{},svg), gTop=el('g',{},svg);
+function drawStatic(){
+  gStatic.innerHTML='';
+  const vbH=Math.max(47,STAGE.maxY+2); svg.setAttribute('viewBox',`-15 -1.5 90 ${vbH}`);
+  el('rect',{x:-15,y:-1.5,width:90,height:vbH,fill:'#0d0e10'},gStatic);
+  el('rect',{x:-14.6,y:-0.3,width:13.8,height:vbH-1.4,rx:.6,fill:COL.b.z+'22',stroke:COL.b.z+'66','stroke-width':.12},gStatic);
+  el('rect',{x:60.8,y:-0.3,width:13.8,height:vbH-1.4,rx:.6,fill:COL.a.z+'22',stroke:COL.a.z+'66','stroke-width':.12},gStatic);
+  el('rect',{x:0,y:0,width:W,height:H,fill:'#2a2d29'},gStatic);
+  el('rect',{x:0,y:0,width:W,height:12,fill:COL.b.z,opacity:.18},gStatic);
+  el('rect',{x:0,y:H-12,width:W,height:12,fill:COL.a.z,opacity:.22},gStatic);
+  for(let x=3;x<W;x+=3) el('line',{x1:x,y1:0,x2:x,y2:H,stroke:x%6?'#ffffff08':'#ffffff14','stroke-width':x%6?.04:.06},gStatic);
+  for(let y=3;y<H;y+=3) el('line',{x1:0,y1:y,x2:W,y2:y,stroke:y%6?'#ffffff08':'#ffffff14','stroke-width':y%6?.04:.06},gStatic);
+  el('line',{x1:0,y1:H/2,x2:W,y2:H/2,stroke:'#ffffff30','stroke-width':.08,'stroke-dasharray':'.6 .5'},gStatic);
+  RUINS.forEach(([x,y,w,h])=>el('rect',{x,y,width:w,height:h,fill:'#8b836f2a',stroke:'#c9bd9c','stroke-width':.14,'stroke-dasharray':'.4 .25'},gStatic));
+  const lab=(x,y,t,c,s,anc)=>{ const e=el('text',{x,y,'text-anchor':anc||'middle','font-size':s||1.1,fill:c,'font-family':'Barlow Condensed','font-weight':700},gStatic); e.textContent=t; };
+  lab(30,1.5,'ZONA '+S.armies.b.name.toUpperCase()+' (12")','#e9c2ef'); lab(30,H-0.8,'ZONA '+S.armies.a.name.toUpperCase()+' (12")','#cfe7d4');
+  for(let x=0;x<=W;x+=6){ lab(x,H+0.85,x+'"','#9a9da8',.75); lab(x,-0.35,x+'"','#9a9da8',.75); }
+  for(let y=0;y<=H;y+=6){ lab(-0.25,y+0.25,y+'"','#9a9da8',.75,'end'); lab(W+0.25,y+0.25,y+'"','#9a9da8',.75,'start'); }
+}
+function drawTokens(){
+  gTok.innerHTML=''; gOver.innerHTML='';
+  const su=byId(sel);
+  if(su&&onBoard(su)){ const [x,y]=where(su), rg=S.rings[su.id]||{};
+    const ring=(rad,col,label,dash,fill)=>{ const rr=su.r+rad; el('circle',{cx:x,cy:y,r:rr,fill:fill||'none',stroke:col,'stroke-width':.13,'stroke-dasharray':dash||'none'},gOver);
+      const t=el('text',{x,y:y-rr-0.3,'text-anchor':'middle','font-size':.95,fill:col,'font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver); t.textContent=label; };
+    const cols=['#f2c94c','#7fd3ff','#ff8f6b','#e0a0ff'];
+    String(rg.rg||'').split(/[,; ]+/).map(Number).filter(v=>v>0).sort((a,b)=>b-a).forEach((g,i)=>ring(g,cols[i%4],'gittata '+g+'"',null,i===0?'#f2c94c10':null));
+    if(+rg.mv>0) ring(+rg.mv,'#9be59b','movimento '+rg.mv+'"','.5 .35');
+  }
+  allUnits().forEach(u=>{ const [x,y]=where(u), c=COL[u.side], dead=aliveCount(u)===0;
+    const g=el('g',{class:'tok','data-id':u.id,transform:`translate(${x} ${y})`,opacity:dead?.3:1},gTok);
+    el('circle',{r:u.r,fill:c.f,stroke:sel===u.id?'#f2c94c':c.s,'stroke-width':sel===u.id?.3:.15},g);
+    const t=el('text',{y:u.r>1.3?-0.05:0.35,'text-anchor':'middle','font-size':Math.min(1.15,u.r*.8),fill:'#fff'},g); t.textContent=u.ab;
+    if(u.r>1.3){ const m=el('text',{y:u.r*.55,'text-anchor':'middle','font-size':.75,fill:'#ffffffcc'},g); m.textContent=aliveCount(u)+' mod.'; }
+  });
+}
+
+/* ================= INFO UNITÀ ================= */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function infoHTML(u){
+  return `<b>${esc(u.name)}</b> <span class="tm">${aliveCount(u)} modelli · ${u.parts.reduce((a,p)=>a+p.pts,0)} pt</span><div class="info">${u.parts.map((p,i)=>`
+    <div style="margin-top:4px"><b style="font-size:14px">${esc(p.name)}</b> <span class="tm">${S.alive[u.id]?S.alive[u.id][i]:p.models}/${p.models} · ${p.pts} pt${p.role?' · '+esc(p.role):''}${p.warlord?' · Generale':''}</span>
+    ${p.enh?`<div class="tm">Potenziamento: ${esc(p.enh)}</div>`:''}
+    <ul>${p.gear.map(g=>`<li>${esc(g)}</li>`).join('')}${p.groups.map(gr=>`<li>${gr.n}× ${esc(gr.name)}: ${esc(gr.gear.join(', '))}</li>`).join('')}</ul></div>`).join('')}</div>`;
+}
+
+/* ================= TRASCINAMENTO E RIGHELLO ================= */
+let drag=null, mline=null;
+function pt(e){ const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const tip=document.getElementById('tip'), wrap=svg.parentElement, cur=document.getElementById('cur');
+svg.addEventListener('pointerdown',e=>{ const p=pt(e);
+  if(measure){ mline={a:[p.x,p.y],b:[p.x,p.y]}; svg.setPointerCapture(e.pointerId); drawMeasure(); return; }
+  const g=e.target.closest('.tok'); if(!g) return; const u=byId(g.dataset.id), [x,y]=where(u);
+  drag={u,start:[x,y],off:[p.x-x,p.y-y],moved:false}; svg.setPointerCapture(e.pointerId); tip.hidden=true; });
+svg.addEventListener('pointermove',e=>{ const p=pt(e);
+  cur.textContent=(p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H)?`Cursore: x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)}`:'Cursore: fuori campo';
+  if(mline){ mline.b=[p.x,p.y]; drawMeasure(); return; }
+  if(drag){ const nx=p.x-drag.off[0], ny=p.y-drag.off[1]; if(!drag.moved&&dist([nx,ny],drag.start)<0.25) return; drag.moved=true; drag.cur=[nx,ny];
+    gTok.querySelector(`[data-id="${drag.u.id}"]`).setAttribute('transform',`translate(${nx} ${ny})`);
+    gTop.innerHTML=''; el('line',{x1:drag.start[0],y1:drag.start[1],x2:nx,y2:ny,stroke:'#f2c94c','stroke-width':.12,'stroke-dasharray':'.4 .3'},gTop);
+    const t=el('text',{x:nx,y:ny-drag.u.r-0.4,'text-anchor':'middle','font-size':1.3,fill:'#f2c94c','font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.12,'paint-order':'stroke'},gTop); t.textContent=dist([nx,ny],drag.start).toFixed(1)+'"'; return; }
+  if(e.pointerType==='touch'){ tip.hidden=true; return; }
+  const g=e.target.closest&&e.target.closest('.tok'); if(!g){ tip.hidden=true; return; }
+  tip.innerHTML=infoHTML(byId(g.dataset.id)); tip.hidden=false;
+  const r=wrap.getBoundingClientRect(); let x=e.clientX-r.left+14, y=e.clientY-r.top+14;
+  if(x+tip.offsetWidth>r.width) x=e.clientX-r.left-tip.offsetWidth-14; if(y+tip.offsetHeight>r.height) y=Math.max(4,e.clientY-r.top-tip.offsetHeight-14);
+  tip.style.left=x+'px'; tip.style.top=y+'px'; });
+svg.addEventListener('pointerleave',()=>{ tip.hidden=true; cur.textContent='Cursore: –'; });
+function endDrag(){ if(mline){ mline=null; return; } if(!drag) return; const d=drag; drag=null;
+  if(d.moved&&d.cur){ const [x,y]=d.cur; if(x>-0.5&&x<W+0.5&&y>-0.5&&y<H+0.5) S.pos[d.u.id]=[+x.toFixed(1),+y.toFixed(1)]; else delete S.pos[d.u.id]; sel=d.u.id; setTimeout(()=>{ gTop.innerHTML=''; },1400); save(); }
+  else { sel=sel===d.u.id?'':d.u.id; gTop.innerHTML=''; }
+  render(); }
+svg.addEventListener('pointerup',endDrag); svg.addEventListener('pointercancel',endDrag);
+function drawMeasure(){ gTop.innerHTML=''; if(!mline) return; const {a,b}=mline;
+  el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#7fd3ff','stroke-width':.15},gTop); el('circle',{cx:a[0],cy:a[1],r:.25,fill:'#7fd3ff'},gTop);
+  const t=el('text',{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2-0.5,'text-anchor':'middle','font-size':1.4,fill:'#7fd3ff','font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.14,'paint-order':'stroke'},gTop); t.textContent=dist(a,b).toFixed(1)+'"'; }
+
+/* ================= PANNELLO ================= */
+const $=id=>document.getElementById(id);
+function partScore(u){ return u.parts.reduce((a,p,i)=>{ const al=(S.alive[u.id]||[])[i]??p.models, lost=p.models-al; return a+(p.models===1?(lost>=1?p.pts:0):p.pts*lost/p.models); },0); }
+function renderImport(){
+  SIDES.forEach(side=>{ const A=S.armies[side], n=A.units.length;
+    $(side==='a'?'impA':'impB').innerHTML=`<label class="f">${side==='a'?'Giocatore 1 · zona in basso, verde':'Giocatore 2 · zona in alto, viola'}<input type="text" id="nm-${side}" value="${esc(A.name)}" aria-label="Nome esercito"></label>
+      ${n?`<p class="note">${n} unità importate${A.faction?' · '+esc(A.faction):''}</p>`:''}
+      <textarea id="tx-${side}" placeholder="Incolla qui il testo esportato dall'app…" aria-label="Lista esportata"></textarea>
+      <div class="row"><button class="btn p" data-imp="${side}">Importa lista</button>${n?`<button class="btn" data-clr="${side}">Togli esercito</button>`:''}</div><p class="note" id="msg-${side}"></p>`; });
+}
+function renderUnits(){
+  SIDES.forEach(side=>{ const A=S.armies[side];
+    $(side==='a'?'uA':'uB').innerHTML=`<h3 style="margin:4px 0;color:${COL[side].f}">${esc(A.name)}</h3>`+(A.units.length?A.units.map(u=>{ const dead=aliveCount(u)===0;
+      return `<div class="urow ${sel===u.id?'on':''} ${dead?'dead':''}" data-sel="${u.id}"><span class="ab" style="background:${COL[side].f}">${esc(u.ab)}</span>
+       <div class="parts">${u.parts.map((p,i)=>`<div class="part"><span>${esc(p.name)}</span><span><input type="number" min="0" max="${p.models}" value="${(S.alive[u.id]||[])[i]??p.models}" data-al="${u.id}:${i}" aria-label="${esc(p.name)}: modelli vivi"> / ${p.models}</span></div>`).join('')}</div>
+       <span class="pts">${u.parts.reduce((a,p)=>a+p.pts,0)} pt<br>${onBoard(u)?'in campo':'fuori'}</span></div>`; }).join(''):'<p class="note">Nessuna lista importata.</p>');
+  });
+  const sA=S.armies.b.units.reduce((a,u)=>a+partScore(u),0), sB=S.armies.a.units.reduce((a,u)=>a+partScore(u),0);
+  $('sA').textContent=Math.round(sA); $('sB').textContent=Math.round(sB); $('sAn').textContent=S.armies.a.name; $('sBn').textContent=S.armies.b.name;
+  $('rLab').textContent='Round '+S.round; $('tA').textContent='Turno '+S.armies.a.name; $('tB').textContent='Turno '+S.armies.b.name;
+  $('tA').setAttribute('aria-pressed',S.turn==='a'); $('tB').setAttribute('aria-pressed',S.turn==='b'); $('mMeasure').setAttribute('aria-pressed',measure);
+  const su=byId(sel), rg=su?(S.rings[su.id]||{}):{};
+  $('selBox').innerHTML = su ? `${infoHTML(su)}
+    <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate armi (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
+    <div class="row"><button class="btn" id="szM" aria-label="Segnalino più piccolo">− segnalino</button><button class="btn" id="szP" aria-label="Segnalino più grande">+ segnalino</button><button class="btn" id="toOut">Fuori campo</button></div>
+    <p class="note">Anelli misurati dal bordo della basetta. ${onBoard(su)?'Posizione '+where(su).join(', '):'Fuori campo'}.</p>`
+    : '<b>Nessuna unità selezionata</b><p class="note">Passa sopra un segnalino o toccalo per i dettagli. Selezionato, puoi impostare movimento e gittate per vederne gli anelli.</p>';
+}
+function renderDice(){ const d=S.dice||{}, v=d.v||[]; $('dN').value=d.n||6; $('dX').value=d.x||3;
+  $('dOut').innerHTML=v.length?`<div class="dres">${v.map(x=>`<span class="d ${x===6?'c':x>=d.x?'ok':'ko'}">${x}</span>`).join('')}</div><div class="dsum">${d.two?'Totale '+v.reduce((a,b)=>a+b,0):v.filter(x=>x>=d.x).length+' successi · '+v.filter(x=>x===6).length+' critici'}</div>${d.by?`<p class="note">Tirati da ${esc(d.by)}</p>`:''}`:''; }
+function render(full){ STAGE=stagePos(); if(full!==false) drawStatic(); drawTokens(); renderUnits(); renderDice(); }
+
+$('dN').innerHTML=Array.from({length:60},(_,i)=>`<option>${i+1}</option>`).join('');
+const d6=()=>1+Math.floor(Math.random()*6);
+const who=()=>NET.role==='guest'?'ospite':NET.role==='host'?'host':'';
+$('dRoll').onclick=()=>{ S.dice={n:+$('dN').value,x:+$('dX').value,by:who()}; S.dice.v=Array.from({length:S.dice.n},d6); save(); renderDice(); };
+$('dRe').onclick=()=>{ const d=S.dice; if(!d.v||d.two) return; d.v=d.v.map(x=>x>=d.x?x:d6()); save(); renderDice(); };
+$('d2').onclick=()=>{ S.dice={n:+$('dN').value,x:+$('dX').value,two:true,v:[d6(),d6()],by:who()}; save(); renderDice(); };
+$('rMinus').onclick=()=>{ S.round=Math.max(1,S.round-1); save(); render(false); };
+$('rPlus').onclick=()=>{ S.round=Math.min(5,S.round+1); save(); render(false); };
+$('tA').onclick=()=>{ S.turn='a'; save(); render(false); };
+$('tB').onclick=()=>{ S.turn='b'; save(); render(false); };
+$('mMeasure').onclick=()=>{ measure=!measure; if(!measure) gTop.innerHTML=''; renderUnits(); };
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-sel],[data-imp],[data-clr],#szM,#szP,#toOut'); if(!t||e.target.closest('input')) return;
+  if(t.dataset.sel){ sel=sel===t.dataset.sel?'':t.dataset.sel; render(false); return; }
+  if(t.dataset.imp){ const s=t.dataset.imp, nm=$('nm-'+s).value.trim(), n=importArmy(s,$('tx-'+s).value,/^Giocatore [12]$/.test(nm)?'':nm); if(!n){ $('msg-'+s).textContent='Non trovo unità: incolla il testo completo esportato dall’app.'; return; } save(); render(); renderImport(); $('msg-'+s).textContent=`${n} unità importate: le trovi nella colonna ${s==='a'?'di destra':'di sinistra'}.`; return; }
+  if(t.dataset.clr){ const s=t.dataset.clr; S.armies[s].units.forEach(u=>{ delete S.pos[u.id]; delete S.alive[u.id]; delete S.rings[u.id]; }); S.armies[s].units=[]; sel=''; save(); render(); renderImport(); return; }
+  const su=byId(sel); if(!su) return;
+  if(t.id==='szM'||t.id==='szP'){ su.r=Math.max(0.6,Math.min(4,+(su.r+(t.id==='szP'?0.2:-0.2)).toFixed(1))); save(); render(); }
+  if(t.id==='toOut'){ delete S.pos[su.id]; save(); render(false); }
+});
+document.addEventListener('change',e=>{ const t=e.target;
+  if(t.dataset&&t.dataset.al){ const [id,i]=t.dataset.al.split(':'), u=byId(id); if(!u) return; const n=u.parts[i].models; S.alive[id]=S.alive[id]||u.parts.map(p=>p.models); S.alive[id][i]=Math.max(0,Math.min(n,+t.value||0)); save(); render(false); }
+  if(t.id&&t.id.startsWith('nm-')){ const s=t.id.slice(3); S.armies[s].name=t.value.trim()||S.armies[s].name; save(); render(); }
+  if(t.id==='rgMv'||t.id==='rgRg'){ const su=byId(sel); if(!su) return; S.rings[su.id]=Object.assign({},S.rings[su.id],{mv:$('rgMv').value,rg:$('rgRg').value}); save(); drawTokens(); }
+});
+
+/* ================= TESTO POSIZIONI ================= */
+function exportText(){
+  const L=[`R${S.round} turno ${S.armies[S.turn].name}`];
+  allUnits().forEach(u=>L.push(`${u.ab} ${onBoard(u)?S.pos[u.id].join(','):'fuori'} ${(S.alive[u.id]||[]).join('+')}`));
+  return L.join('\n'); }
+$('copy').onclick=async()=>{ const t=exportText(); $('io').value=t; try{ await navigator.clipboard.writeText(t); $('ioMsg').textContent='Copiato.'; }catch(_){ $('ioMsg').textContent='Copia non riuscita: seleziona il testo e copialo a mano.'; } };
+$('clearIo').onclick=()=>{ $('io').value=''; $('ioMsg').textContent=''; $('io').focus(); };
+$('allOut').onclick=()=>{ S.pos={}; save(); render(false); $('ioMsg').textContent='Tutte le unità sono fuori campo.'; };
+$('apply').onclick=()=>{ let n=0; const bad=[];
+  $('io').value.split(/\n/).forEach(line=>{ const s=line.trim(); if(!s) return;
+    const r=s.match(/^R(\d)\b/i); if(r){ S.round=+r[1]; if(s.includes(S.armies.b.name)) S.turn='b'; else if(s.includes(S.armies.a.name)) S.turn='a'; return; }
+    const m=s.match(/^(\S+)\s+(fuori|(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?))(?:\s+([\d+]+))?/i); const u=m&&allUnits().find(x=>x.ab.toUpperCase()===m[1].toUpperCase());
+    if(!u){ bad.push(s); return; }
+    if(/^fuori$/i.test(m[2])) delete S.pos[u.id]; else S.pos[u.id]=[Math.max(0,Math.min(W,+m[3])),Math.max(0,Math.min(H,+m[4]))];
+    if(m[5]) m[5].split('+').map(Number).forEach((v,i)=>{ if(i<u.parts.length){ S.alive[u.id]=S.alive[u.id]||u.parts.map(p=>p.models); S.alive[u.id][i]=Math.max(0,Math.min(u.parts[i].models,v)); } });
+    n++; });
+  $('ioMsg').textContent=`Aggiornate ${n} unità${bad.length?' · non capite: '+bad.slice(0,3).join(' | '):''}`; save(); render(false); };
+
+/* ================= PARTITA ONLINE (PeerJS) ================= */
+const NET={role:'',room:'',peer:null,conns:[],state:'',msg:''};
+const PREFIX='w40k-campo-';
+const code=()=>Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+const shareLink=()=>location.origin+location.pathname+'?stanza='+NET.room;
+function shareable(){ return JSON.parse(JSON.stringify(S)); }
+function netSend(except){ const s=shareable(); NET.conns.forEach(c=>{ if(c!==except&&c.open) try{ c.send({t:'state',s}); }catch(_){} }); }
+function wire(c){
+  c.on('open',()=>{ if(!NET.conns.includes(c)) NET.conns.push(c); NET.state='on'; NET.msg=NET.role==='host'?`${NET.conns.length} giocatore collegato`:'Collegato alla stanza'; if(NET.role==='host') try{ c.send({t:'state',s:shareable()}); }catch(_){} renderNet(); });
+  c.on('data',d=>{ if(!d||d.t!=='state') return; applying=true; const keepSel=sel; loadInto(d.s); sel=keepSel; save(); render(); renderImport(); applying=false; if(NET.role==='host') netSend(c); });
+  c.on('close',()=>{ NET.conns=NET.conns.filter(x=>x!==c); if(NET.role==='guest'){ NET.state='err'; NET.msg='Disconnesso dalla stanza'; } else { NET.msg=NET.conns.length?`${NET.conns.length} giocatore collegato`:'In attesa di un giocatore'; NET.state=NET.conns.length?'on':'wait'; } renderNet(); });
+  c.on('error',()=>{});
+}
+function host(){ if(!window.Peer){ NET.state='err'; NET.msg='Servizio online non raggiungibile: controlla la connessione.'; renderNet(); return; }
+  leave(true); NET.role='host'; NET.room=code(); NET.state='wait'; NET.msg='Apro la stanza…'; renderNet();
+  NET.peer=new Peer(PREFIX+NET.room,{debug:1});
+  NET.peer.on('open',()=>{ NET.msg='In attesa di un giocatore'; renderNet(); });
+  NET.peer.on('connection',wire);
+  NET.peer.on('error',e=>{ if(e.type==='unavailable-id'){ host(); return; } NET.state='err'; NET.msg='Errore: '+e.type; renderNet(); });
+  NET.peer.on('disconnected',()=>{ try{ NET.peer.reconnect(); }catch(_){} });
+}
+function join(room){ if(!window.Peer){ NET.state='err'; NET.msg='Servizio online non raggiungibile.'; renderNet(); return; }
+  leave(true); NET.role='guest'; NET.room=room.toUpperCase().replace(/[^A-Z0-9]/g,''); NET.state='wait'; NET.msg='Mi collego alla stanza '+NET.room+'…'; renderNet();
+  NET.peer=new Peer({debug:1});
+  NET.peer.on('open',()=>{ wire(NET.peer.connect(PREFIX+NET.room,{reliable:true})); });
+  NET.peer.on('error',e=>{ NET.state='err'; NET.msg=e.type==='peer-unavailable'?'Stanza non trovata: controlla il codice o chiedi all’host di riaprirla.':'Errore: '+e.type; renderNet(); });
+}
+function leave(silent){ NET.conns.forEach(c=>{ try{ c.close(); }catch(_){} }); NET.conns=[]; if(NET.peer) try{ NET.peer.destroy(); }catch(_){} NET.peer=null; if(!silent){ NET.role=''; NET.room=''; NET.state=''; NET.msg=''; renderNet(); } }
+function renderNet(){ const b=$('netBox');
+  if(!NET.role){ b.innerHTML=`<p class="note">Gioca con un amico da due dispositivi: crei una stanza, gli mandi il link, e vedete gli stessi segnalini, dadi e punteggio. Ognuno importa la propria lista nel suo slot.</p>
+    <div class="row"><button class="btn p" id="nHost">Crea stanza</button></div>
+    <div class="row"><input type="text" id="nCode" placeholder="Codice stanza" maxlength="5" style="width:130px;text-transform:uppercase" aria-label="Codice stanza"><button class="btn" id="nJoin">Entra</button></div>`; }
+  else { b.innerHTML=`<div class="status ${NET.state}"><i></i>${esc(NET.msg)}</div>
+    <p style="margin:8px 0 4px">Stanza <b style="font:700 22px 'Barlow Condensed',sans-serif;letter-spacing:.08em">${esc(NET.room)}</b> · ${NET.role==='host'?'sei l’host':'sei ospite'}</p>
+    ${NET.role==='host'?`<div class="link" id="nLink">${esc(shareLink())}</div><div class="row"><button class="btn p" id="nCopy">Copia link</button><button class="btn" id="nLeave">Chiudi stanza</button></div><p class="note">Tieni aperta questa pagina: se la chiudi la stanza si chiude.</p>`
+      :`<div class="row">${NET.state==='err'?'<button class="btn p" id="nRetry">Ricollegati</button>':''}<button class="btn" id="nLeave">Esci</button></div>`}`; }
+}
+document.addEventListener('click',async e=>{ const t=e.target.closest('#nHost,#nJoin,#nCopy,#nLeave,#nRetry'); if(!t) return;
+  if(t.id==='nHost') host();
+  if(t.id==='nJoin'){ const c=$('nCode').value.trim(); if(c) join(c); }
+  if(t.id==='nRetry') join(NET.room);
+  if(t.id==='nLeave') leave(false);
+  if(t.id==='nCopy'){ try{ await navigator.clipboard.writeText(shareLink()); t.textContent='Copiato ✓'; }catch(_){ t.textContent='Seleziona e copia'; } }
+});
+
+renderImport(); renderNet(); render();
+if(allUnits().length) $('impBox').open=false;
+const qs=new URLSearchParams(location.search).get('stanza'); if(qs) join(qs);
+}
+</script>
+</body>
+</html>
