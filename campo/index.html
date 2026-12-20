@@ -83,7 +83,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 15</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 16</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -355,11 +355,10 @@ function drawTokens(){
     const cols=['#f2c94c','#7fd3ff','#ff8f6b','#e0a0ff'];
     String(rg.rg||'').split(/[,; ]+/).map(Number).filter(v=>v>0).sort((a,b)=>b-a).forEach((g,i)=>ring(g,cols[i%4],'gittata '+g+'"',null,i===0?'#f2c94c10':null));
     if(+rg.mv>0) ring(+rg.mv,'#9be59b','movimento '+rg.mv+'"','.5 .35');
-    if(S.showLos===true) allUnits().filter(v=>v.side!==su.side&&onBoard(v)&&aliveCount(v)>0).forEach(v=>{ const r=los(su,v), q=where(v);
-      const col=!r.see?'#e5534b':(r.cover?'#f2a93b':'#5fd38a');
-      el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:col,'stroke-width':.12,'stroke-dasharray':r.see?'none':'.25 .35',opacity:.9},gOver);
-      const t=el('text',{x:(x+q[0])/2,y:(y+q[1])/2-.25,'text-anchor':'middle','font-size':.8,fill:col,'font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver);
-      t.textContent=Math.round(r.dist*10)/10+'" '+(!r.see?'nascosto':(r.near?'entro 15": visibile · copertura':(r.full&&!r.inRuin?'visibile':Math.round(r.pct*100)+'% visibile · copertura')+(r.part<0.95?' (solo da '+Math.round(r.part*100)+'% della basetta)':''))); });
+    if(S.showLos===true) allUnits().filter(v=>v.side!==su.side&&onBoard(v)&&aliveCount(v)>0).forEach(v=>{ const q=where(v), dd=Math.max(0,dist([x,y],q)-su.r-v.r);
+      el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:'#a9acb5','stroke-width':.1,'stroke-dasharray':'.5 .35',opacity:.85},gOver);
+      const t=el('text',{x:(x+q[0])/2,y:(y+q[1])/2-.25,'text-anchor':'middle','font-size':.85,fill:'#d6d8de','font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver);
+      t.textContent=dd.toFixed(1)+'"'; });
   }
   allUnits().forEach(u=>{ const [x,y]=where(u), c=COL[u.side], dead=aliveCount(u)===0;
     const g=el('g',{class:'tok','data-id':u.id,transform:`translate(${x} ${y})`,opacity:dead?.3:1},gTok);
@@ -479,7 +478,6 @@ function renderUnits(){
     ${unitRows(su)}
     ${!onBoard(su)?`<p class="note" style="color:#f2c94c">${S.round>0?'In riserva: tocca un punto del campo fuori dalle zone rosse (8" da ogni nemico) per farla entrare, oppure trascinala.'+(S.round===1?' Di solito le riserve entrano dal round 2.':''):'Schieramento: tocca un punto nella tua zona (tutta la basetta entro 12" dal tuo bordo) per piazzarla, oppure trascinala.'}</p>`:''}
     <div class="row">${onBoard(su)?'<button class="btn" id="toOut">'+(S.round>0?'In riserva / fuori campo':'Fuori campo')+'</button>':(S.round===0?'<button class="btn" id="toOut">Metti nella mia zona</button>':'')}</div>
-    ${S.showLos===true?'<p class="note" style="margin-top:2px">Linee di vista (solo i muri bloccano): verde visibile oltre il 90% · arancio visibile in parte o dentro una rovina, con copertura · rosso tratteggiato nascosto (meno del 10%, solo oltre 15\").</p>':''}
     <details data-k="mis" ${op('mis',true)}><summary><b>Movimento e gittate</b></summary>
       <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
       <p class="note">Anelli misurati dal bordo della basetta.</p></details>
