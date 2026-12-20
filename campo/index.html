@@ -79,7 +79,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 8</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 9</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -161,13 +161,16 @@ function genMap(seed){ const R=rng(seed);
       const ok=(b)=>!(box[0]<b[0]+b[2]+gap&&b[0]<box[0]+box[2]+gap&&box[1]<b[1]+b[3]+gap&&b[1]<box[1]+box[3]+gap);
       const mir=[W-x-w,H-y-h,w,h];
       if(!half.every(ok)||!half.map(b=>[W-b[0]-b[2],H-b[1]-b[3],b[2],b[3]]).every(ok)||!ok(mir)) continue;
-      half.push([x,y,w,h,['tl','tr','bl','br'][Math.floor(R()*4)],[R()*.6+.2,R()*.6+.2]]); }
+      half.push([x,y,w,h,R()<.75?faceIn([x,y,w,h]):['tl','tr','bl','br'][Math.floor(R()*4)],[R()*.6+.2,R()*.6+.2]]); }
     if(half.length<n) continue;
     const mid=half.filter(([x,y,w,h])=>y+h>12&&y<H-12).length;            // rovine nella terra di nessuno
     const lanes=[0,1,2].map(i=>half.some(([x,y,w])=>x+w>i*20&&x<(i+1)*20)); // copertura su sinistra, centro, destra
     if(mid>=3&&lanes.every(Boolean)) return mirror(half); }
-  return mirror(RH); }
-const curRuins=()=>(S.terrain&&S.terrain.ruins)||mirror(RH);
+  return STD; }
+/* I muri stanno sui lati rivolti verso il centro del campo (cioè verso il nemico): ci si ripara dietro e si spara oltre. */
+const faceIn=([x,y,w,h])=>(y+h/2>H/2?'t':'b')+(x+w/2>W/2?'l':'r');
+const STD=mirror(RH.map((r,i)=>{ const c=r.slice(); if(i!==2) c[4]=faceIn(r); return c; })); // standard: tutte verso il centro tranne una coppia
+const curRuins=()=>(S.terrain&&S.terrain.ruins)||STD;
 function wallsOf([x,y,w,h,o,g]){ const T=[[x,y],[x+w,y]],B=[[x,y+h],[x+w,y+h]],L=[[x,y],[x,y+h]],Rr=[[x+w,y],[x+w,y+h]];
   const sides={tl:[T,L],br:[B,Rr],tr:[T,Rr],bl:[B,L]}[o]||[T,L], out=[];
   sides.forEach(([[a,b],[c,d]],i)=>{ const len=Math.hypot(c-a,d-b);
