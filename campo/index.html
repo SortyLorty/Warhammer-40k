@@ -79,7 +79,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 4</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 6</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Round 1</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mMeasure" aria-pressed="false">Righello</button>
@@ -95,6 +95,8 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
     <h2>Mosse e posizioni</h2>
     <p class="note">Copia le posizioni per salvarle o mandarle in chat; incolla un testo e premi Applica per spostare i segnalini.</p>
     <div class="row"><button class="btn p" id="copy">Copia posizioni</button><button class="btn" id="apply">Applica testo</button><button class="btn" id="clearIo">Svuota</button><button class="btn" id="allOut">Tutto fuori campo</button></div>
+    <div class="row"><button class="btn p" id="newMap">Nuova mappa casuale</button><button class="btn" id="stdMap">Mappa standard</button></div>
+    <p class="note">Le mappe casuali sono simmetriche (ruotate di 180°) per essere bilanciate. I muri chiari bloccano la vista; le brecce no.</p>
     <textarea id="io" aria-label="Testo posizioni" placeholder="Es.: CAM+ 30,38 1+5"></textarea>
     <p class="note" id="ioMsg"></p>
    </div>
@@ -137,14 +139,55 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
  </aside>
 </main>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 {
 const NS='http://www.w3.org/2000/svg', W=60, H=44, SIDES=['a','b'];
 const COL={a:{f:'#2f6b3f',s:'#e8dcc0',z:'#2f6b3f'},b:{f:'#7b3a88',s:'#f0c4f5',z:'#7b3a88'}};
 /* rovine: metà campo, specchiate al centro. x,y,w,h */
-const RH=[[6,14,7,5],[18,5,5,8],[13,26,6,4],[24,16,5,5],[2,31,5,4]];
-const RUINS=RH.concat(RH.map(([x,y,w,h])=>[W-x-w,H-y-h,w,h]));
+const RH=[[6,14,7,5,'tl'],[18,5,5,8,'tr'],[13,26,6,4,'bl'],[24,16,5,5,'br'],[2,31,5,4,'tl']];
+const FLIP={tl:'br',br:'tl',tr:'bl',bl:'tr'};
+const mirror=list=>list.concat(list.map(([x,y,w,h,o,g])=>[W-x-w,H-y-h,w,h,FLIP[o],g?g.map(v=>1-v):g]));
+/* Generatore di mappe: metà rovine casuali, l'altra metà è la stessa ruotata di 180° (campo bilanciato).
+   Ogni rovina ha due muri ad L (bloccano la vista) e, sui muri lunghi, una breccia da cui si vede. */
+function rng(seed){ let a=seed>>>0; return ()=>{ a=(a+0x6D2B79F5)>>>0; let t=a; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; }; }
+function genMap(seed){ const R=rng(seed);
+  for(let tries=0;tries<400;tries++){ const half=[]; const n=5+Math.floor(R()*2);
+    for(let k=0;k<n*40&&half.length<n;k++){
+      const w=4+Math.round(R()*4), h=3+Math.round(R()*3), x=1+Math.round(R()*(W-w-2)), y=1+Math.round(R()*(H/2+3-h));
+      const box=[x,y,w,h], gap=2.5;
+      const ok=(b)=>!(box[0]<b[0]+b[2]+gap&&b[0]<box[0]+box[2]+gap&&box[1]<b[1]+b[3]+gap&&b[1]<box[1]+box[3]+gap);
+      const mir=[W-x-w,H-y-h,w,h];
+      if(!half.every(ok)||!half.map(b=>[W-b[0]-b[2],H-b[1]-b[3],b[2],b[3]]).every(ok)||!ok(mir)) continue;
+      half.push([x,y,w,h,['tl','tr','bl','br'][Math.floor(R()*4)],[R()*.6+.2,R()*.6+.2]]); }
+    if(half.length<n) continue;
+    const mid=half.filter(([x,y,w,h])=>y+h>12&&y<H-12).length;            // rovine nella terra di nessuno
+    const lanes=[0,1,2].map(i=>half.some(([x,y,w])=>x+w>i*20&&x<(i+1)*20)); // copertura su sinistra, centro, destra
+    if(mid>=3&&lanes.every(Boolean)) return mirror(half); }
+  return mirror(RH); }
+const curRuins=()=>(S.terrain&&S.terrain.ruins)||mirror(RH);
+function wallsOf([x,y,w,h,o,g]){ const T=[[x,y],[x+w,y]],B=[[x,y+h],[x+w,y+h]],L=[[x,y],[x,y+h]],Rr=[[x+w,y],[x+w,y+h]];
+  const sides={tl:[T,L],br:[B,Rr],tr:[T,Rr],bl:[B,L]}[o]||[T,L], out=[];
+  sides.forEach(([[a,b],[c,d]],i)=>{ const len=Math.hypot(c-a,d-b);
+    if(!g||len<5){ out.push([a,b,c,d]); return; }
+    const f=g[i]||.5, gw=1.2/len, f1=Math.max(.1,f-gw/2), f2=Math.min(.9,f+gw/2);
+    out.push([a,b,a+(c-a)*f1,b+(d-b)*f1],[a+(c-a)*f2,b+(d-b)*f2,c,d]); });
+  return out; }
+/* Linea di vista: un tratto è bloccato se taglia un muro, oppure se attraversa una rovina in cui non stanno né chi tira né il bersaglio. */
+function segX(p,q,r,t){ const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const d1=d(r,t,p),d2=d(r,t,q),d3=d(p,q,r),d4=d(p,q,t); return (d1*d2<0)&&(d3*d4<0); }
+const inBox=([px,py],[x,y,w,h])=>px>x&&px<x+w&&py>y&&py<y+h;
+function rayThroughBox(p,q,b){ const [x,y,w,h]=b; const e=[[[x,y],[x+w,y]],[[x+w,y],[x+w,y+h]],[[x+w,y+h],[x,y+h]],[[x,y+h],[x,y]]];
+  return e.some(([r,t])=>segX(p,q,r,t))||(inBox(p,b)&&inBox(q,b)); }
+function rayClear(p,q){ const ru=curRuins();
+  for(const b of ru){ for(const [a,bb,c,d] of wallsOf(b)) if(segX(p,q,[a,bb],[c,d])) return false;
+    if(!inBox(p,b)&&!inBox(q,b)&&rayThroughBox(p,q,b)) return false; }
+  return true; }
+function los(u,v){ const p=where(u), q=where(v), dx=q[0]-p[0], dy=q[1]-p[1], L=Math.hypot(dx,dy)||1, nx=-dy/L, ny=dx/L;
+  let clear=0; const offs=[0,.75,-.75];
+  offs.forEach(k=>{ const a=[p[0]+nx*u.r*k,p[1]+ny*u.r*k], b=[q[0]+nx*v.r*k,q[1]+ny*v.r*k]; if(rayClear(a,b)) clear++; });
+  const cover=curRuins().some(b=>inBox(q,b));
+  return {see:clear>0, full:clear===3, cover, dist:Math.max(0,L-u.r-v.r)}; }
 
 /* ================= PARSER LISTA APP GW ================= */
 const GEAR=/(pistol|fucil|lasgun|laspistol|rifle|carabin|carbine|bolt|bolter|spada|sword|lama|blade|ascia|axe|maglio|hammer|martell|mazza|mace|maul|artigl|claw|pugn|fist|guant|gauntlet|arma|weapon|lancia|lance|cannon|cannone|launcher|lanciagranat|lanciamissil|lanciarazzi|granat|grenade|motosega|chain|fiamm|flamer|melta|plasma|laser|autocannon|mitragliat|stubber|shotgun|fucile|scudo|shield|baionett|bayonet|vox|stendard|standard|banner|vessill|icona|icon|medi|kit|picca|spike|frusta|whip|sciabol|sabre|saber|coltello|knife|daga|dagger|bastone|staff|stave|tenaglia|pincer|mortaio|mortar|obice|howitzer|missil|missile|torpedo|blaster|demolition|demolizion|carica|charge|cingol|track|zoccol|hoof|morso|bite|denti|teeth|armi|ranged|melee|mischia|close combat|combattimento)/i;
@@ -198,7 +241,7 @@ function parseList(text){
 }
 
 /* ================= STATO ================= */
-const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},dmg:{},wmax:{},round:1,turn:'a',dice:{n:6,x:3,v:[]}});
+const fresh=()=>({armies:{a:{name:'Giocatore 1',units:[]},b:{name:'Giocatore 2',units:[]}},pos:{},alive:{},rings:{},dmg:{},wmax:{},round:1,turn:'a',dice:{n:6,x:3,v:[]},terrain:null,showLos:true});
 let S=fresh(), sel='', measure=false;
 function loadInto(d){ if(!d||typeof d!=='object') return; const f=fresh(); S=Object.assign(f,d); S.armies=Object.assign(f.armies,d.armies||{}); S.pos=Object.assign({},d.pos||{}); S.alive=Object.assign({},d.alive||{}); S.rings=Object.assign({},d.rings||{}); S.dmg=Object.assign({},d.dmg||{}); S.wmax=Object.assign({},d.wmax||{}); }
 try{ loadInto(JSON.parse(localStorage.getItem('campo40k-generico')||'null')); }catch(_){}
@@ -206,7 +249,7 @@ try{ loadInto(JSON.parse(localStorage.getItem('campo40k-generico')||'null')); }c
    ha un'ora di modifica in S.meta. Ricevendo dati si UNISCONO: per ogni parte vince la modifica più recente. */
 let applying=false, sendT, SNAP={};
 function keysOf(st){ const o={}; SIDES.forEach(sd=>o['army:'+sd]=JSON.stringify(st.armies[sd]));
-  ['round','turn','dice'].forEach(k=>o[k]=JSON.stringify(st[k]));
+  ['round','turn','dice','terrain'].forEach(k=>o[k]=JSON.stringify(st[k]));
   for(const t of ['pos','alive','rings','dmg','wmax']) for(const id in (st[t]||{})) o[t+':'+id]=JSON.stringify(st[t][id]);
   return o; }
 function stamp(){ const cur=keysOf(S), now=Date.now(); S.meta=S.meta||{};
@@ -274,7 +317,8 @@ function drawStatic(){
   for(let x=3;x<W;x+=3) el('line',{x1:x,y1:0,x2:x,y2:H,stroke:x%6?'#ffffff08':'#ffffff14','stroke-width':x%6?.04:.06},gStatic);
   for(let y=3;y<H;y+=3) el('line',{x1:0,y1:y,x2:W,y2:y,stroke:y%6?'#ffffff08':'#ffffff14','stroke-width':y%6?.04:.06},gStatic);
   el('line',{x1:0,y1:H/2,x2:W,y2:H/2,stroke:'#ffffff30','stroke-width':.08,'stroke-dasharray':'.6 .5'},gStatic);
-  RUINS.forEach(([x,y,w,h])=>el('rect',{x,y,width:w,height:h,fill:'#8b836f2a',stroke:'#c9bd9c','stroke-width':.14,'stroke-dasharray':'.4 .25'},gStatic));
+  curRuins().forEach(b=>{ const [x,y,w,h]=b; el('rect',{x,y,width:w,height:h,fill:'#8b836f2a',stroke:'#c9bd9c','stroke-width':.12,'stroke-dasharray':'.4 .25'},gStatic);
+    wallsOf(b).forEach(([a,c,d,e])=>el('line',{x1:a,y1:c,x2:d,y2:e,stroke:'#e2d6b6','stroke-width':.45,'stroke-linecap':'round'},gStatic)); });
   const lab=(x,y,t,c,s,anc)=>{ const e=el('text',{x,y,'text-anchor':anc||'middle','font-size':s||1.1,fill:c,'font-family':'Barlow Condensed','font-weight':700},gStatic); e.textContent=t; };
   lab(30,1.5,'ZONA '+S.armies.b.name.toUpperCase()+' (12")','#e9c2ef'); lab(30,H-0.8,'ZONA '+S.armies.a.name.toUpperCase()+' (12")','#cfe7d4');
   for(let x=0;x<=W;x+=6){ lab(x,H+0.85,x+'"','#9a9da8',.75); lab(x,-0.35,x+'"','#9a9da8',.75); }
@@ -289,6 +333,11 @@ function drawTokens(){
     const cols=['#f2c94c','#7fd3ff','#ff8f6b','#e0a0ff'];
     String(rg.rg||'').split(/[,; ]+/).map(Number).filter(v=>v>0).sort((a,b)=>b-a).forEach((g,i)=>ring(g,cols[i%4],'gittata '+g+'"',null,i===0?'#f2c94c10':null));
     if(+rg.mv>0) ring(+rg.mv,'#9be59b','movimento '+rg.mv+'"','.5 .35');
+    if(S.showLos!==false) allUnits().filter(v=>v.side!==su.side&&onBoard(v)&&aliveCount(v)>0).forEach(v=>{ const r=los(su,v), q=where(v);
+      const col=!r.see?'#e5534b':(r.cover?'#f2a93b':'#5fd38a');
+      el('line',{x1:x,y1:y,x2:q[0],y2:q[1],stroke:col,'stroke-width':.12,'stroke-dasharray':r.see?(r.full?'none':'.6 .3'):'.25 .35',opacity:.9},gOver);
+      const t=el('text',{x:(x+q[0])/2,y:(y+q[1])/2-.25,'text-anchor':'middle','font-size':.8,fill:col,'font-family':'Barlow Condensed','font-weight':700,stroke:'#000','stroke-width':.1,'paint-order':'stroke'},gOver);
+      t.textContent=Math.round(r.dist*10)/10+'" '+(!r.see?'nascosto':(r.cover?'copertura':(r.full?'visibile':'in parte'))); });
   }
   allUnits().forEach(u=>{ const [x,y]=where(u), c=COL[u.side], dead=aliveCount(u)===0;
     const g=el('g',{class:'tok','data-id':u.id,transform:`translate(${x} ${y})`,opacity:dead?.3:1},gTok);
@@ -355,7 +404,7 @@ function renderUnits(){
   SIDES.forEach(side=>{ const A=S.armies[side];
     $(side==='a'?'uA':'uB').innerHTML=`<h3 style="margin:4px 0;color:${COL[side].f}">${esc(A.name)}</h3>`+(A.units.length?A.units.map(u=>{ const dead=aliveCount(u)===0;
       return `<div class="urow ${sel===u.id?'on':''} ${dead?'dead':''}" data-sel="${u.id}"><span class="ab" style="background:${COL[side].f}">${esc(u.ab)}</span>
-       <div class="parts">${u.parts.map((p,i)=>`<div class="part"><span>${esc(p.name)}</span><span><input type="number" min="0" max="${p.models}" value="${(S.alive[u.id]||[])[i]??p.models}" data-al="${u.id}:${i}" aria-label="${esc(p.name)}: modelli vivi"> / ${p.models}</span></div>`).join('')}</div>
+       <div class="parts">${u.parts.map((p,i)=>`<div class="part"><span>${esc(p.name)}</span><span><input type="number" min="0" max="${p.models}" value="${(S.alive[u.id]||[])[i]??p.models}" data-al="${u.id}:${i}" aria-label="${esc(p.name)}: modelli vivi"> / <input type="number" min="1" max="60" value="${p.models}" data-mc="${u.id}:${i}" title="Modelli totali dell’unità" aria-label="${esc(p.name)}: modelli totali"></span></div>`).join('')}</div>
        <span class="pts">${u.parts.reduce((a,p)=>a+p.pts,0)} pt<br>${onBoard(u)?'in campo':'fuori'}${dmgTot(u)?`<br><b style="color:#d23b32">−${dmgTot(u)} ferite</b>`:''}</span></div>`; }).join(''):'<p class="note">Nessuna lista importata.</p>');
   });
   const sA=S.armies.b.units.reduce((a,u)=>a+partScore(u),0), sB=S.armies.a.units.reduce((a,u)=>a+partScore(u),0);
@@ -363,18 +412,30 @@ function renderUnits(){
   $('rLab').textContent='Round '+S.round; $('tA').textContent='Turno '+S.armies.a.name; $('tB').textContent='Turno '+S.armies.b.name;
   $('tA').setAttribute('aria-pressed',S.turn==='a'); $('tB').setAttribute('aria-pressed',S.turn==='b'); $('mMeasure').setAttribute('aria-pressed',measure);
   const su=byId(sel), rg=su?(S.rings[su.id]||{}):{};
-  $('selBox').innerHTML = su ? `${infoHTML(su)}
-    <div style="margin-top:8px"><b>Ferite</b>${su.parts.map((p,i)=>{ const w=wOf(su,i), d=dmgOf(su,i);
-      return `<div class="row" style="justify-content:space-between"><span style="font-size:13.5px">${esc(p.name)}<br><span class="tm">${w?`modello ferito: ${w-d}/${w} ferite`:(d?`ferite segnate: ${d}`:'nessuna ferita')}</span></span>
-        <span style="display:flex;gap:6px;align-items:center"><label class="f" style="font-size:11px">F/modello<input type="number" min="0" max="40" value="${w||''}" data-w="${su.id}:${i}" style="width:62px;height:36px"></label>
-        <button class="btn" data-hit="${su.id}:${i}" style="background:#d23b32;color:#fff;border-color:#d23b32">−1</button><button class="btn" data-heal="${su.id}:${i}">+1</button></span></div>`; }).join('')}
-      <p class="note">Scrivi le ferite per modello (dalla scheda): quando un modello arriva a 0 viene tolto da solo.</p></div>
-    <div style="margin-top:8px"><b>Modelli iniziali</b>${su.parts.map((p,i)=>`<div class="row" style="justify-content:space-between"><span style="font-size:13.5px">${esc(p.name)}</span><input type="number" min="1" max="60" value="${p.models}" data-mc="${su.id}:${i}" style="width:70px" aria-label="Modelli iniziali di ${esc(p.name)}"></div>`).join('')}
-      <p class="note">Se l’import ha contato male i modelli di un’unità, correggili qui.</p></div>
-    <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate armi (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
-    <div class="row"><button class="btn" id="szM" aria-label="Segnalino più piccolo">− segnalino</button><button class="btn" id="szP" aria-label="Segnalino più grande">+ segnalino</button><button class="btn" id="toOut">Fuori campo</button></div>
-    <p class="note">Anelli misurati dal bordo della basetta. ${onBoard(su)?'Posizione '+where(su).join(', '):'Fuori campo'}.</p>`
-    : '<b>Nessuna unità selezionata</b><p class="note">Passa sopra un segnalino o toccalo per i dettagli. Selezionato, puoi impostare movimento e gittate per vederne gli anelli.</p>';
+  const box=$('selBox'), wasOpen={}; box.querySelectorAll('details[data-k]').forEach(d=>wasOpen[d.dataset.k]=d.open);
+  const op=(k,def)=>(k in wasOpen?wasOpen[k]:def)?'open':'';
+  if(!su){ box.innerHTML='<b>Nessuna unità selezionata</b><p class="note">Tocca un segnalino o un’unità nell’elenco: qui segni ferite e perdite, vedi gittate e linee di vista.</p>'; return; }
+  const tot=su.parts.reduce((a,p)=>a+p.models,0), al=aliveCount(su), pts=su.parts.reduce((a,p)=>a+p.pts,0);
+  const btn='min-width:44px;height:44px;padding:0 10px;font-size:18px';
+  box.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:17px">${esc(su.parts.map(p=>p.name).join(' + '))}</b><span class="tm">${al}/${tot} mod. · ${pts} pt</span></div>
+    <p class="tm" style="margin:2px 0 8px">${esc(S.armies[su.side].name)} · ${onBoard(su)?'in campo ('+where(su).join(', ')+')':'fuori campo'}</p>
+    ${su.parts.map((p,i)=>{ const w=wOf(su,i), d=dmgOf(su,i), a=(S.alive[su.id]||[])[i]??p.models;
+      return `<div style="border-top:1px solid #ffffff14;padding:8px 0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><span style="font-size:14px;font-weight:600">${esc(p.name)}</span>
+          <span style="display:flex;gap:6px;align-items:center"><button class="btn" data-mdec="${su.id}:${i}" style="${btn}" aria-label="Togli un modello">−</button><b style="min-width:52px;text-align:center;font-size:16px">${a}/${p.models}</b><button class="btn" data-minc="${su.id}:${i}" style="${btn}" aria-label="Rimetti un modello">+</button></span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px"><span class="tm">${a<=0?'eliminati':w?`modello ferito: ${w-d}/${w} F`:(d?`${d} ferite segnate`:'ferite: imposta F sotto')}</span>
+          <span style="display:flex;gap:6px"><button class="btn" data-hit="${su.id}:${i}" style="${btn};background:#d23b32;color:#fff;border-color:#d23b32" aria-label="Segna una ferita">−1 F</button><button class="btn" data-heal="${su.id}:${i}" style="${btn}" aria-label="Togli una ferita">+1 F</button></span></div></div>`; }).join('')}
+    <div class="row"><button class="btn" id="toOut">${onBoard(su)?'Fuori campo':'In campo'}</button><label class="row" style="gap:6px;font-size:13.5px;margin:0"><input type="checkbox" id="losT" ${S.showLos!==false?'checked':''}> Linee di vista</label></div>
+    <p class="note" style="margin-top:2px">Verde visibile · arancio in copertura · rosso tratteggiato nascosto.</p>
+    <details data-k="mis" ${op('mis',true)}><summary><b>Movimento e gittate</b></summary>
+      <div class="row"><label class="f">Movimento "<input type="number" id="rgMv" min="0" max="30" value="${esc(rg.mv||'')}" style="width:80px"></label><label class="f">Gittate (es. 24, 36)<input type="text" id="rgRg" value="${esc(rg.rg||'')}" style="width:150px"></label></div>
+      <p class="note">Anelli misurati dal bordo della basetta.</p></details>
+    <details data-k="set" ${op('set',false)}><summary><b>Impostazioni unità</b> <span class="tm">ferite per modello, modelli totali, segnalino</span></summary>
+      ${su.parts.map((p,i)=>`<div class="row" style="justify-content:space-between"><span style="font-size:13.5px">${esc(p.name)}</span><span style="display:flex;gap:8px">
+        <label class="f" style="font-size:11px">F/modello<input type="number" min="0" max="40" value="${wOf(su,i)||''}" data-w="${su.id}:${i}" style="width:66px"></label>
+        <label class="f" style="font-size:11px">Modelli totali<input type="number" min="1" max="60" value="${p.models}" data-mc="${su.id}:${i}" style="width:66px"></label></span></div>`).join('')}
+      <div class="row"><button class="btn" id="szM">− segnalino</button><button class="btn" id="szP">+ segnalino</button></div></details>
+    <details data-k="sch" ${op('sch',false)}><summary><b>Scheda</b> <span class="tm">armi, ruoli, potenziamenti</span></summary>${infoHTML(su)}</details>`;
 }
 function renderDice(){ const d=S.dice||{}, v=d.v||[]; $('dN').value=d.n||6; $('dX').value=d.x||3;
   $('dOut').innerHTML=v.length?`<div class="dres">${v.map(x=>`<span class="d ${x===6?'c':x>=d.x?'ok':'ko'}">${x}</span>`).join('')}</div><div class="dsum">${d.two?'Totale '+v.reduce((a,b)=>a+b,0):v.filter(x=>x>=d.x).length+' successi · '+v.filter(x=>x===6).length+' critici'}</div>${d.by?`<p class="note">Tirati da ${esc(d.by)}</p>`:''}`:''; }
@@ -393,7 +454,10 @@ $('tB').onclick=()=>{ S.turn='b'; save(); render(false); };
 $('mMeasure').onclick=()=>{ measure=!measure; if(!measure) gTop.innerHTML=''; renderUnits(); };
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-sel],[data-imp],[data-clr],[data-hit],[data-heal],#szM,#szP,#toOut'); if(!t||e.target.closest('input')) return;
+  const t=e.target.closest('[data-sel],[data-imp],[data-clr],[data-hit],[data-heal],[data-mdec],[data-minc],#szM,#szP,#toOut'); if(!t||e.target.closest('input')) return;
+  if(t.dataset.mdec||t.dataset.minc){ const [id,i]=(t.dataset.mdec||t.dataset.minc).split(':'), u=byId(id); if(!u) return;
+    S.alive[id]=(S.alive[id]||u.parts.map(p=>p.models)).slice(); S.alive[id][i]=Math.max(0,Math.min(u.parts[i].models,S.alive[id][i]+(t.dataset.mdec?-1:1)));
+    if(S.dmg[id]){ S.dmg[id]=S.dmg[id].slice(); S.dmg[id][i]=0; } save(); render(false); return; }
   if(t.dataset.hit||t.dataset.heal){ const [id,i]=(t.dataset.hit||t.dataset.heal).split(':'), u=byId(id); if(!u) return;
     S.dmg[id]=(S.dmg[id]||u.parts.map(()=>0)).slice(); S.alive[id]=(S.alive[id]||u.parts.map(p=>p.models)).slice();
     if(t.dataset.hit){ if(S.alive[id][i]<=0) return; S.dmg[id][i]=(S.dmg[id][i]||0)+1; const w=wOf(u,i); if(w&&S.dmg[id][i]>=w){ S.alive[id][i]--; S.dmg[id][i]=0; } }
@@ -404,10 +468,11 @@ document.addEventListener('click',e=>{
   if(t.dataset.clr){ const s=t.dataset.clr; S.armies[s].units.forEach(u=>{ for(const t of ['pos','alive','rings','dmg','wmax']) delete S[t][u.id]; }); S.armies[s].units=[]; sel=''; save(); render(); renderImport(); return; }
   const su=byId(sel); if(!su) return;
   if(t.id==='szM'||t.id==='szP'){ su.r=Math.max(0.6,Math.min(4,+(su.r+(t.id==='szP'?0.2:-0.2)).toFixed(1))); save(); render(); }
-  if(t.id==='toOut'){ delete S.pos[su.id]; save(); render(false); }
+  if(t.id==='toOut'){ if(onBoard(su)) delete S.pos[su.id]; else S.pos[su.id]=[30,su.side==='a'?H-6:6]; save(); render(false); }
 });
 document.addEventListener('change',e=>{ const t=e.target;
   if(t.dataset&&t.dataset.al){ const [id,i]=t.dataset.al.split(':'), u=byId(id); if(!u) return; const n=u.parts[i].models; S.alive[id]=S.alive[id]||u.parts.map(p=>p.models); S.alive[id][i]=Math.max(0,Math.min(n,+t.value||0)); save(); render(false); }
+  if(t.id==='losT'){ S.showLos=t.checked; try{ localStorage.setItem('campo40k-generico',JSON.stringify(S)); }catch(_){} render(false); return; }
   if(t.dataset&&t.dataset.mc){ const [id,i]=t.dataset.mc.split(':'), u=byId(id); if(!u) return; const old=u.parts[i].models, n=Math.max(1,Math.min(60,+t.value||1));
     u.parts[i].models=n; S.alive[id]=(S.alive[id]||u.parts.map(p=>p.models)).slice(); const al=S.alive[id][i]; S.alive[id][i]=al>=old?n:Math.min(al,n); u.r=radius(u); save(); render(); return; }
   if(t.dataset&&t.dataset.w){ const [id,i]=t.dataset.w.split(':'), u=byId(id); if(!u) return; S.wmax[id]=(S.wmax[id]||u.parts.map(()=>0)).slice(); S.wmax[id][i]=Math.max(0,+t.value||0); save(); render(false); }
@@ -435,46 +500,55 @@ $('apply').onclick=()=>{ let n=0; const bad=[];
   $('ioMsg').textContent=`Aggiornate ${n} unità${bad.length?' · non capite: '+bad.slice(0,3).join(' | '):''}`; save(); render(false); };
 
 /* ================= PARTITA ONLINE (PeerJS) ================= */
-const NET={role:'',room:'',peer:null,conns:[],state:'',msg:''};
-const PREFIX='w40k-campo-';
-const code=()=>Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*31)]).join('');
+/* Partita online: i dispositivi si scambiano i dati tramite un server pubblico di messaggi (MQTT su WebSocket sicuro).
+   Funziona anche tra reti diverse (Wi-Fi e dati del telefono), dove il collegamento diretto spesso fallisce. */
+const NET={role:'',room:'',client:null,state:'',msg:'',me:Math.random().toString(36).slice(2,10),peers:{},bi:0};
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const topic=()=>'w40k-campo-v1/'+NET.room;
+const code=()=>Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
 const shareLink=()=>location.origin+location.pathname+'?stanza='+NET.room;
+const pub=o=>{ if(NET.client&&NET.client.connected) try{ NET.client.publish(topic(),JSON.stringify(Object.assign({from:NET.me},o))); }catch(_){} };
 function shareable(){ return JSON.parse(JSON.stringify(S)); }
-function netSend(except){ const s=shareable(); NET.conns.forEach(c=>{ if(c!==except&&c.open) try{ c.send({t:'state',s}); }catch(_){} }); }
-function wire(c){
-  c.on('open',()=>{ if(!NET.conns.includes(c)) NET.conns.push(c); NET.state='on'; NET.msg=NET.role==='host'?`${NET.conns.length} giocatore collegato`:'Collegato alla stanza'; try{ c.send({t:'state',s:shareable()}); }catch(_){} renderNet(); });
-  c.on('data',d=>{ if(!d||d.t!=='state') return; const n=merge(d.s); if(!n) return;
-    applying=true; SNAP=keysOf(S); save(); applying=false; render(); renderImport(); netSend(c);
-    if(NET.role==='host'&&NET.conns.length>1) {} });
-  c.on('close',()=>{ NET.conns=NET.conns.filter(x=>x!==c); if(NET.role==='guest'){ NET.state='err'; NET.msg='Disconnesso dalla stanza'; } else { NET.msg=NET.conns.length?`${NET.conns.length} giocatore collegato`:'In attesa di un giocatore'; NET.state=NET.conns.length?'on':'wait'; } renderNet(); });
-  c.on('error',()=>{});
+function netSend(){ pub({t:'state',s:shareable()}); }
+function peersOn(){ const now=Date.now(); for(const k in NET.peers) if(now-NET.peers[k]>45000) delete NET.peers[k]; return Object.keys(NET.peers).length; }
+function remember(){ try{ sessionStorage.setItem('campo40k-stanza',JSON.stringify(NET.room?{room:NET.room,role:NET.role}:null)); }catch(_){} }
+function status(){ if(!NET.client||!NET.client.connected) return; const n=peersOn(); NET.state=n?'on':'wait';
+  NET.msg=n?'Collegato: vedete gli stessi dati':'Stanza aperta, in attesa dell’altro giocatore'; renderNet(); }
+function connect(room,role){
+  if(!window.mqtt){ NET.role=role; NET.room=room; NET.state='err'; NET.msg='Servizio online non raggiungibile: controlla la connessione e ricarica.'; renderNet(); return; }
+  leave(true); NET.role=role; NET.room=room; NET.peers={}; NET.state='wait'; NET.msg='Mi collego…'; remember(); renderNet();
+  const url=BROKERS[NET.bi%BROKERS.length];
+  const cl=NET.client=mqtt.connect(url,{clientId:'w40k_'+NET.me+'_'+Math.random().toString(36).slice(2,6),clean:true,connectTimeout:8000,reconnectPeriod:3000,keepalive:30,
+    will:{topic:topic(),payload:JSON.stringify({from:NET.me,t:'bye'}),qos:0,retain:false}});
+  let ok=false; const fail=setTimeout(()=>{ if(!ok&&NET.client===cl){ NET.bi++; connect(room,role); } },9000);
+  cl.on('connect',()=>{ ok=true; clearTimeout(fail); cl.subscribe(topic(),{qos:0},()=>{ pub({t:'hello'}); netSend(); status(); }); });
+  cl.on('message',(tp,buf)=>{ let d; try{ d=JSON.parse(buf.toString()); }catch(_){ return; } if(!d||d.from===NET.me) return;
+    if(d.t==='bye'){ delete NET.peers[d.from]; status(); return; }
+    const isNew=!NET.peers[d.from]; NET.peers[d.from]=Date.now();
+    if(d.t==='hello'||isNew){ pub({t:'here'}); netSend(); }
+    if(d.t==='state'){ const n=merge(d.s); if(n){ applying=true; SNAP=keysOf(S); save(); applying=false; render(); renderImport(); } }
+    status(); });
+  cl.on('offline',()=>{ if(NET.client===cl){ NET.state='err'; NET.msg='Connessione persa, riprovo…'; renderNet(); } });
+  cl.on('reconnect',()=>{ if(NET.client===cl){ NET.state='wait'; NET.msg='Mi ricollego…'; renderNet(); } });
+  cl.on('error',()=>{});
 }
-function host(){ if(!window.Peer){ NET.state='err'; NET.msg='Servizio online non raggiungibile: controlla la connessione.'; renderNet(); return; }
-  leave(true); NET.role='host'; NET.room=code(); NET.state='wait'; NET.msg='Apro la stanza…'; renderNet();
-  NET.peer=new Peer(PREFIX+NET.room,{debug:1});
-  NET.peer.on('open',()=>{ NET.msg='In attesa di un giocatore'; renderNet(); });
-  NET.peer.on('connection',wire);
-  NET.peer.on('error',e=>{ if(e.type==='unavailable-id'){ host(); return; } NET.state='err'; NET.msg='Errore: '+e.type; renderNet(); });
-  NET.peer.on('disconnected',()=>{ try{ NET.peer.reconnect(); }catch(_){} });
-}
-function join(room){ if(!window.Peer){ NET.state='err'; NET.msg='Servizio online non raggiungibile.'; renderNet(); return; }
-  leave(true); NET.role='guest'; NET.room=room.toUpperCase().replace(/[^A-Z0-9]/g,''); NET.state='wait'; NET.msg='Mi collego alla stanza '+NET.room+'…'; renderNet();
-  NET.peer=new Peer({debug:1});
-  NET.peer.on('open',()=>{ wire(NET.peer.connect(PREFIX+NET.room,{reliable:true})); });
-  NET.peer.on('error',e=>{ NET.state='err'; NET.msg=e.type==='peer-unavailable'?'Stanza non trovata: controlla il codice o chiedi all’host di riaprirla.':'Errore: '+e.type; renderNet(); });
-}
-function leave(silent){ NET.conns.forEach(c=>{ try{ c.close(); }catch(_){} }); NET.conns=[]; if(NET.peer) try{ NET.peer.destroy(); }catch(_){} NET.peer=null; if(!silent){ NET.role=''; NET.room=''; NET.state=''; NET.msg=''; renderNet(); } }
+setInterval(()=>{ if(NET.client&&NET.client.connected){ pub({t:'here'}); status(); } },15000);
+function host(){ connect(code(),'host'); }
+function join(room){ const r=String(room).toUpperCase().replace(/[^A-Z0-9]/g,''); if(r.length<4){ alert('Codice stanza non valido'); return; } connect(r,'guest'); }
+function leave(silent){ if(NET.client){ try{ pub({t:'bye'}); NET.client.end(true); }catch(_){} } NET.client=null; NET.peers={};
+  if(!silent){ NET.role=''; NET.room=''; NET.state=''; NET.msg=''; remember(); renderNet(); } }
 function renderNet(){ const b=$('netBox');
-  if(!NET.role){ b.innerHTML=`<p class="note">Gioca con un amico da due dispositivi: crei una stanza, gli mandi il link, e vedete gli stessi segnalini, dadi e punteggio. Ognuno importa la propria lista nel suo slot.</p>
+  if(!NET.role){ b.innerHTML=`<p class="note">Gioca con un amico da due dispositivi, anche su reti diverse: crei una stanza, gli mandi il link o il codice, e vedete gli stessi segnalini, dadi e punteggio. Ognuno importa la propria lista nel suo slot.</p>
     <div class="row"><button class="btn p" id="nHost">Crea stanza</button></div>
     <div class="row"><input type="text" id="nCode" placeholder="Codice stanza" maxlength="5" style="width:130px;text-transform:uppercase" aria-label="Codice stanza"><button class="btn" id="nJoin">Entra</button></div>`; }
   else { b.innerHTML=`<div class="status ${NET.state}"><i></i>${esc(NET.msg)}</div>
     <p style="margin:8px 0 4px">Stanza <b style="font:700 22px 'Barlow Condensed',sans-serif;letter-spacing:.08em">${esc(NET.room)}</b> · ${NET.role==='host'?'sei l’host':'sei ospite'}</p>
-    ${NET.role==='host'?`<div class="link" id="nLink">${esc(shareLink())}</div><div class="row"><button class="btn p" id="nCopy">Copia link</button><button class="btn" id="nLeave">Chiudi stanza</button></div><p class="note">Tieni aperta questa pagina: se la chiudi la stanza si chiude.</p>`
+    ${NET.role==='host'?`<div class="link" id="nLink">${esc(shareLink())}</div><div class="row"><button class="btn p" id="nCopy">Copia link</button><button class="btn" id="nLeave">Chiudi stanza</button></div><p class="note">L’amico può entrare con il link o scrivendo il codice. Se uno dei due ricarica la pagina, rientra nella stessa stanza con lo stesso codice.</p>`
       :`<div class="row">${NET.state==='err'?'<button class="btn p" id="nRetry">Ricollegati</button>':''}<button class="btn" id="nLeave">Esci</button></div>`}
     ${NET.state==='on'?'<div class="row"><button class="btn" id="nSync">Risincronizza</button></div><p class="note">Se non vedi qualcosa dell’altro giocatore, premete entrambi Risincronizza.</p>':''}`; }
 }
-document.addEventListener('click',async e=>{ const t=e.target.closest('#nHost,#nJoin,#nCopy,#nLeave,#nRetry,#nSync'); if(!t) return;
+document.addEventListener('click',async e=>{ const t=e.target.closest('#nHost,#nJoin,#nCopy,#nLeave,#nRetry,#nSync,#newMap,#stdMap'); if(!t) return;
+  if(t.id==='newMap'||t.id==='stdMap'){ if(t.id==='newMap'&&Object.keys(S.pos).length&&!confirm('Cambiare mappa? I segnalini restano dove sono.')) return; const sd=Math.floor(Math.random()*1e9); S.terrain=t.id==='newMap'?{seed:sd,ruins:genMap(sd)}:null; save(); render(); return; }
   if(t.id==='nSync'){ netSend(); t.textContent='Inviato ✓'; }
   if(t.id==='nHost') host();
   if(t.id==='nJoin'){ const c=$('nCode').value.trim(); if(c) join(c); }
@@ -485,7 +559,8 @@ document.addEventListener('click',async e=>{ const t=e.target.closest('#nHost,#n
 
 renderImport(); renderNet(); render();
 if(allUnits().length) $('impBox').open=false;
-const qs=new URLSearchParams(location.search).get('stanza'); if(qs) join(qs);
+const qs=new URLSearchParams(location.search).get('stanza'); let last=null; try{ last=JSON.parse(sessionStorage.getItem('campo40k-stanza')||'null'); }catch(_){}
+if(qs) join(qs); else if(last&&last.room) connect(last.room,last.role);
 }
 </script>
 </body>
