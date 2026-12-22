@@ -14,3 +14,5 @@ s=s[:a]+'<script id="app">\n'+js+'window.__campoOk=true;\n'+s[b:]
 open(p,'w',encoding='utf-8').write(s)
 PY
 echo "campo/index.html aggiornato"
+# La libreria MQTT (campo/mqtt.min.js) si ricostruisce così, SENZA rinominare le variabili:
+#   npx esbuild node_modules/mqtt/dist/mqtt.min.js --target=chrome61 --minify-whitespace --minify-syntax > campo/mqtt.min.js
