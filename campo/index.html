@@ -4,12 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Campo di battaglia 40k</title>
+<meta name="theme-color" content="#111214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Campo 40k">
 <meta name="description" content="Plancia semplificata per Warhammer 40,000: importa la lista dall'app ufficiale, schiera i segnalini, misura, tira i dadi e gioca anche online con un amico.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e7e3da,#111214);--ink:light-dark(#1c1d21,#ebe7df);--muted:light-dark(#5f626c,#9a9ca6);--panel:light-dark(#fbfaf7,#1b1c21);--line:light-dark(#d3cdc1,#2d2f37);--a:#2f6b3f;--b:#7b3a88;--acc:#c99a22}
+:root{color-scheme:light dark;--bg:#111214;--ink:#ebe7df;--muted:#9a9ca6;--panel:#1b1c21;--line:#2d2f37}
+@media (prefers-color-scheme:light){:root{--bg:#e7e3da;--ink:#1c1d21;--muted:#5f626c;--panel:#fbfaf7;--line:#d3cdc1}}
+:root{--a:#2f6b3f;--b:#7b3a88;--acc:#c99a22}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Barlow Condensed",Arial Narrow,sans-serif;letter-spacing:.01em}
@@ -68,7 +77,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mu
 .units{display:flex;flex-direction:column;gap:4px}
 .urow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;border:1px solid transparent;cursor:pointer}
 .urow:hover{border-color:var(--line)}
-.urow.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.urow.on{border-color:var(--acc);background:#c99a221a}
 .urow.dead{opacity:.45}
 .ab{height:28px;border-radius:999px;color:#fff;font:700 13px/28px "Barlow Condensed",sans-serif;text-align:center}
 .parts{display:flex;flex-direction:column;gap:2px;font-size:13.5px}
@@ -89,7 +98,7 @@ details>summary{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif;paddi
 </head>
 <body>
 <header>
-  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 20</small></h1>
+  <h1>Campo di battaglia 40k <small style="font-size:12px;opacity:.6;font-weight:400">versione 21</small></h1>
   <div class="ctl" aria-label="Round"><button id="rMinus" aria-label="Round precedente">−</button><span id="rLab">Schieramento</span><button id="rPlus" aria-label="Round successivo">+</button></div>
   <div class="ctl" role="group" aria-label="Turno"><button id="tA" aria-pressed="true">Turno 1</button><button id="tB" aria-pressed="false">Turno 2</button></div>
   <button class="hb" id="mUndo" title="Annulla l’ultima mossa (Ctrl+Z)">↶ Annulla</button>
@@ -1495,5 +1504,6 @@ window.addEventListener('error',function(e){ if(window.__campoOk) return; var d=
 }
 window.__campoOk=true;
 </script>
+<script>if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js').catch(function(){}); }catch(_){} }</script>
 </body>
 </html>
